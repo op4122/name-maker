@@ -1,0 +1,37 @@
+{
+  "name": "name-maker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Turns Arabic, English and mixed text into 3D-printable models, in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "fonts": "node scripts/fetch-fonts.mjs"
+  },
+  "dependencies": {
+    "bidi-js": "^1.1.0",
+    "clipper2-ts": "^3.0.1",
+    "fflate": "^0.8.4",
+    "harfbuzzjs": "^1.6.4",
+    "manifold-3d": "^4.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@3mfconsortium/lib3mf": "^2.5.0-fix.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
