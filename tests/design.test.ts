@@ -1,0 +1,70 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { DesignError, newDesign, newItem, parseDesign, serializeDesign } from '../core/design.ts';
+import { decodeLink, encodeLink } from '../core/share.ts';
+import { allSamples } from './samples.ts';
+
+const codeOf = (run: () => unknown): string => {
+  try {
+    run();
+  } catch (e) {
+    if (e instanceof DesignError) return e.code;
+    throw e;
+  }
+  return 'no error';
+};
+
+describe('design file', () => {
+  it.each(allSamples())('%s reopens identically from a file', (_, design) => {
+    expect(parseDesign(serializeDesign(design))).toEqual(design);
+  });
+
+  it.each(allSamples())('%s reopens identically from a link', (_, design) => {
+    const link = encodeLink(design);
+    expect(link).toMatch(/^d=[A-Za-z0-9_-]+$/);
+    expect(decodeLink(`#${link}`)).toEqual(design);
+  });
+
+  it('keeps links short enough to send in a message', () => {
+    for (const [, d] of allSamples()) expect(encodeLink(d).length).toBeLessThan(1500);
+  });
+
+  it('opens a version 1 file saved when the format was first released', () => {
+    const text = readFileSync(new URL('./fixtures/design-v1.json', import.meta.url), 'utf8');
+    const d = parseDesign(text);
+    expect(d.items[0]!.text).toBe('منصور');
+    expect(d.items[1]!.color).toBe('#D9A441');
+    expect(d.hold).toBe('bridges');
+  });
+
+  it('explains what is wrong with a file it cannot open', () => {
+    expect(codeOf(() => parseDesign('{}'))).toBe('not-a-design');
+    expect(codeOf(() => parseDesign('[1,2]'))).toBe('not-a-design');
+    expect(codeOf(() => parseDesign('null'))).toBe('not-a-design');
+    expect(codeOf(() => parseDesign('hello'))).toBe('damaged');
+    expect(codeOf(() => parseDesign(JSON.stringify({ ...newDesign(), version: 999 })))).toBe('newer-version');
+  });
+
+  it('explains a link that was cut off or changed', () => {
+    const link = encodeLink(allSamples()[3]![1]);
+    expect(codeOf(() => decodeLink(link.slice(0, link.length / 2)))).toBe('damaged');
+    expect(codeOf(() => decodeLink('d=!!!'))).toBe('damaged');
+    expect(codeOf(() => decodeLink('d='))).toBe('damaged');
+  });
+
+  it('pulls unusable values back into range instead of failing', () => {
+    const item = { ...newItem('a'), size: -5, height: 1e9, color: 'red; }', fontId: 7, x: null };
+    const d = parseDesign(JSON.stringify({ ...newDesign(), items: [item, 'junk'] }));
+    expect(d.items).toHaveLength(1);
+    expect(d.items[0]!.size).toBeGreaterThan(0);
+    expect(d.items[0]!.height).toBeLessThanOrEqual(100);
+    expect(d.items[0]!.color).toMatch(/^#[0-9A-F]{6}$/);
+    expect(typeof d.items[0]!.fontId).toBe('string');
+    expect(d.items[0]!.x).toBe(0);
+  });
+
+  it('gives repeated item ids a new id', () => {
+    const d = parseDesign(JSON.stringify({ ...newDesign(), items: [newItem('a'), newItem('a')] }));
+    expect(new Set(d.items.map((i) => i.id)).size).toBe(2);
+  });
+});
