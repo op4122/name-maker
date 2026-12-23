@@ -26,7 +26,10 @@ function font(
   return variations ? { id, name, script, style, file, source, variations } : { id, name, script, style, file, source };
 }
 
-/** Bold weights are preferred: thin strokes do not survive a 0.4 mm nozzle. */
+/**
+ * Bold weights are preferred: thin strokes do not survive a 0.4 mm nozzle.
+ * Left out on purpose: Qahiri (its ر reads as د) and Alkalami (its hamza is three bars).
+ */
 export const FONTS: FontEntry[] = [
   font('amiri', 'Amiri', 'arabic', 'naskh', 'Amiri-Bold.ttf'),
   font('notonaskharabic', 'Noto Naskh', 'arabic', 'naskh', 'NotoNaskhArabic[wght].ttf', { wght: 700 }),
@@ -35,11 +38,9 @@ export const FONTS: FontEntry[] = [
   font('arefruqaa', 'Aref Ruqaa', 'arabic', 'ruqaa', 'ArefRuqaa-Bold.ttf'),
   font('rakkas', 'Rakkas', 'arabic', 'ruqaa', 'Rakkas-Regular.ttf'),
   font('gulzar', 'Gulzar', 'arabic', 'script', 'Gulzar-Regular.ttf'),
-  font('alkalami', 'Alkalami', 'arabic', 'script', 'Alkalami-Regular.ttf'),
   font('reemkufi', 'Reem Kufi', 'arabic', 'kufi', 'ReemKufi[wght].ttf', { wght: 700 }),
   font('notokufiarabic', 'Noto Kufi', 'arabic', 'kufi', 'NotoKufiArabic[wght].ttf', { wght: 700 }),
   font('kufam', 'Kufam', 'arabic', 'kufi', 'Kufam[wght].ttf', { wght: 700 }),
-  font('qahiri', 'Qahiri', 'arabic', 'kufi', 'Qahiri-Regular.ttf'),
   font('lalezar', 'Lalezar', 'arabic', 'display', 'Lalezar-Regular.ttf'),
   font('jomhuria', 'Jomhuria', 'arabic', 'display', 'Jomhuria-Regular.ttf'),
   font('lemonada', 'Lemonada', 'arabic', 'display', 'Lemonada[wght].ttf', { wght: 700 }),
