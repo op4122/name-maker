@@ -62,9 +62,9 @@ export function intersect(a: Polygons, b: Polygons): Polygons {
 }
 
 /** Grows (or with a negative distance shrinks) a shape, with round corners. */
-export function offset(paths: Polygons, distance: number): Polygons {
+export function offset(paths: Polygons, distance: number, tolerance: number = CURVE_TOLERANCE): Polygons {
   if (paths.length === 0 || distance === 0) return paths;
-  return inflatePathsD(paths, distance, JoinType.Round, EndType.Polygon, 2, DIGITS, CURVE_TOLERANCE);
+  return inflatePathsD(paths, distance, JoinType.Round, EndType.Polygon, 2, DIGITS, tolerance);
 }
 
 /** Merges overlaps and drops points and specks too small to print. */
@@ -97,4 +97,9 @@ export function transform(paths: Polygons, dx: number, dy: number, degrees = 0):
   const cos = Math.cos(a);
   const sin = Math.sin(a);
   return paths.map((p) => p.map(({ x, y }) => ({ x: x * cos - y * sin + dx, y: x * sin + y * cos + dy })));
+}
+
+/** Fills every gap narrower than `width` and leaves the rest of the outline alone. */
+export function closeGaps(paths: Polygons, width: number): Polygons {
+  return union(paths, offset(offset(union(paths), width / 2), -width / 2));
 }
