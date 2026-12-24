@@ -7,7 +7,8 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 
 ## How to work
 
-- Build in this order: core text and fused mode with export, multiple items and layout, product styles, interlocked, snap and fit test, long text and splitting, customer screen, polish.
+- Build in this order: core text and fused mode with export, multiple items and layout, product styles, interlocked, snap and fit test, customer screen, long text and splitting, polish.
+- Names come first, in as many kinds of product as possible (stands, keychains and more). Long phrases are not a focus for now.
 - After each stage: run all tests, commit, deploy, and tell the maker what to try. Fix failures before going on.
 - Never claim a fit or strength is proven without a real print. Until the maker enters fit test results, clearance is 0.20 mm and shown as "not tested".
 - If a library does not work out, say so and propose a replacement.
@@ -19,6 +20,8 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 - A design is one versioned JSON object (`core/design.ts`). **Old versions must always open:** when the format changes, raise the version, add an upgrade step, and keep a fixture of the old version in `tests/fixtures/`.
 - Share links (`core/share.ts`) use a fixed dictionary. Never change it for the `d=` prefix, or every link already sent stops opening.
 - The maker's printer is a Bambu Lab X2D Combo: two nozzles, 256 × 256 mm bed. The second nozzle cannot reach the leftmost 20.5 mm, so the 3MF export keeps several colours clear of it when they fit. These numbers come from Bambu Studio's own X2D profile.
+- The browser keeps the draft, saved designs and uploaded fonts in IndexedDB (`ui/maker/library.ts`). Uploaded fonts are stored once there, but travel inside design files. A share link cannot carry them.
+- Every change on the maker screen goes through `edit` in `ui/maker/useMaker.ts`, so it can be undone.
 - Print settings live only in `config/print.ts`. Never put a secret there: the site is public.
 - Lengths are millimetres. X is right, Y is up, Z is off the bed. Clearance is the gap on each side.
 - Imports use `.ts` extensions, so Node can run the core directly.

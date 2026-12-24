@@ -1,7 +1,8 @@
 import { test } from '@playwright/test';
 import { encodeLink } from '../core/share.ts';
 import { pair, SAMPLE_TEXTS, single } from '../tests/samples.ts';
-import { model, open } from './helpers.ts';
+import { newDesign, newItem, type Design } from '../core/design.ts';
+import { model, open, ready } from './helpers.ts';
 
 /** Pictures of every sample, for the maker to check by eye. */
 const mixed = single(SAMPLE_TEXTS.mixed);
@@ -18,5 +19,35 @@ for (const [name, design] of Object.entries(designs)) {
     await model(page).screenshot({ path: `screenshots/stage-1/${name}.png` });
     if (name === 'mixed-number-right') await page.screenshot({ path: 'screenshots/stage-1/word-order.png' });
     if (name === 'mansoor-ahlam') await page.screenshot({ path: 'screenshots/stage-1/maker-screen.png' });
+  });
+}
+
+/** The same name in two languages, the most popular kind of name stand. */
+const twoLanguages: Design = {
+  ...newDesign(),
+  items: [
+    { ...newItem('a'), text: 'لين', fontId: 'arefruqaa', size: 90, color: '#E58FA6' },
+    { ...newItem('b'), text: 'Leen', fontId: 'pacifico', size: 45, height: 5.2, color: '#F4EFE6', y: -40 },
+  ],
+};
+const LAYOUTS = { overlapping: 'Overlapping', crossed: 'Crossed', stacked: 'One above the other', 'side-by-side': 'Side by side' };
+
+for (const [name, design] of Object.entries({ 'mansoor-ahlam': pair(), leen: twoLanguages })) {
+  test(`pictures of every layout of ${name}`, async ({ page }) => {
+    await open(page, `#${encodeLink(design)}`);
+    for (const [file, label] of Object.entries(LAYOUTS)) {
+      const button = page.getByRole('button', { name: label });
+      if (!(await button.isVisible())) continue;
+      await button.click();
+      await ready(page);
+      await model(page).screenshot({ path: `screenshots/stage-2/${name}-${file}.png` });
+    }
+    await page.getByRole('button', { name: 'Overlapping' }).click();
+    await ready(page);
+    await page.screenshot({ path: `screenshots/stage-2/${name}-screen.png` });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'My designs' }).click();
+    await page.getByRole('dialog').getByRole('img').or(page.locator('.picture img')).first().waitFor();
+    await page.screenshot({ path: `screenshots/stage-2/${name}-designs.png` });
   });
 }

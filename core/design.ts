@@ -158,6 +158,11 @@ export function keepUsedFonts(design: Design): Design {
   return used.length === design.fonts.length ? design : { ...design, fonts: used };
 }
 
+/** Tells two designs apart without going through the megabytes of an uploaded font. */
+export function fingerprint(design: Design): string {
+  return JSON.stringify({ ...design, fonts: design.fonts.map((f) => f.id) });
+}
+
 function readItem(v: Json, id: string, own: UploadedFont[]): TextItem {
   const d = newItem(id);
   return {

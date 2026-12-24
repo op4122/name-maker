@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { DesignError, newDesign, newItem, parseDesign, serializeDesign, type Design, type TextItem } from '../../core/design.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DesignError, fingerprint, keepUsedFonts, newDesign, newItem, parseDesign, type Design, type TextItem } from '../../core/design.ts';
+import { MAX_FONT_BYTES, type UploadedFont } from '../../core/fonts/own.ts';
 import { decodeLink, hasDesignLink } from '../../core/share.ts';
 import type { FileKind, Preview } from '../../worker/protocol.ts';
 import { Engine, EngineError } from '../engine.ts';
-import { loadDraft, loadPrevious, saveDraft, savePrevious } from './storage.ts';
-import { OPEN_ERROR } from './words.ts';
+import { begin, change, redo, undo, type History } from './history.ts';
+import { addItem, removeItem } from './items.ts';
+import { deleteDesign, draftKeeper, readStored, saveDesign, type Doc, type SavedDesign, type Stored } from './library.ts';
+import { OPEN_ERROR, uploadErrorText } from './words.ts';
 
 export type State = 'loading' | 'working' | 'ready' | 'error';
 export interface Notice {
@@ -13,65 +16,158 @@ export interface Notice {
   action?: { label: string; run: () => void };
 }
 
+const NOT_KEEPING: Notice = { kind: 'error', text: 'This browser is not keeping your work. Download the design file to keep it.' };
+
+const newId = (): string => crypto.randomUUID();
 const sample = (): Design => ({ ...newDesign(), items: [{ ...newItem('t1'), text: 'منصور' }] });
 /** The maker screen always has one item to type into. */
 const withItem = (d: Design): Design => (d.items.length > 0 ? d : { ...d, items: [newItem('t1')] });
+const empty = (d: Design): boolean => d.items.every((i) => i.text.trim() === '');
+const sameDesign = (a: Design, b: Design): boolean => a === b || fingerprint(a) === fingerprint(b);
 
-/** Reads the link or the last draft. `replaced` says that a link took the place of other work. */
-function start(): { design: Design; notice: Notice | null; replaced: boolean } {
-  const draft = loadDraft();
-  if (hasDesignLink(location.hash)) {
-    try {
-      const design = withItem(decodeLink(location.hash));
-      const replaced = draft !== null && serializeDesign(draft) !== serializeDesign(design);
-      // The next change saves over the draft, so put the earlier work somewhere safe first.
-      if (replaced) savePrevious(draft);
-      return { design, notice: null, replaced };
-    } catch (e) {
-      if (!(e instanceof DesignError)) throw e;
-      return { design: withItem(draft ?? sample()), notice: { kind: 'error', text: OPEN_ERROR[e.code].link }, replaced: false };
-    }
-  }
-  return { design: withItem(draft ?? sample()), notice: null, replaced: false };
+export function titleOf(design: Design): string {
+  return design.name.trim() || design.items.map((i) => i.text.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' + ');
 }
 
-export function useMaker() {
-  const [first] = useState(start);
-  const [design, setDesign] = useState(first.design);
-  const [selectedId, setSelectedId] = useState(first.design.items[0]!.id);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [state, setState] = useState<State>('loading');
+function merge(fonts: UploadedFont[], more: UploadedFont[]): UploadedFont[] {
+  const added = more.filter((f) => !fonts.some((o) => o.id === f.id));
+  return added.length > 0 ? [...fonts, ...added] : fonts;
+}
+
+/** What the browser kept, read before the first screen. Null if it keeps nothing. */
+export const loadStored = (): Promise<Stored | null> =>
+  readStored().catch((e: unknown) => {
+    console.error(e);
+    return null;
+  });
+
+/** Opens the link or the last draft. `replaced` is the draft that a link took the place of. */
+function start(stored: Stored | null): { history: History<Doc>; notice: Notice | null; replaced: Doc | null } {
+  const draft = stored?.draft ? { ...stored.draft, design: withItem(stored.draft.design) } : null;
+  const notice = stored ? null : NOT_KEEPING;
+  const usual = begin(draft ?? { id: newId(), design: sample() });
+  if (!hasDesignLink(location.hash)) return { history: usual, notice, replaced: null };
+  try {
+    const design = withItem(decodeLink(location.hash));
+    if (draft && sameDesign(draft.design, design)) return { history: usual, notice, replaced: null };
+    const opened = { id: newId(), design };
+    return draft ? { history: change(usual, opened, null, 0), notice, replaced: draft } : { history: begin(opened), notice, replaced: null };
+  } catch (e) {
+    if (!(e instanceof DesignError)) throw e;
+    return { history: usual, notice: { kind: 'error', text: OPEN_ERROR[e.code].link }, replaced: null };
+  }
+}
+
+/** `snapshot` makes a small picture of the model on screen, for the list of saved designs. */
+export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | null>) {
+  const [first] = useState(() => start(stored));
+  const [history, setHistory] = useState(first.history);
+  const [selectedId, setSelectedId] = useState(first.history.present.design.items[0]!.id);
+  const [saved, setSaved] = useState<SavedDesign[]>(stored?.saved ?? []);
+  const [uploads, setUploads] = useState<UploadedFont[]>(stored?.fonts ?? []);
+  const [built, setBuilt] = useState<{ preview: Preview; design: Design } | null>(null);
+  const [failed, setFailed] = useState<Design | null>(null);
   const [notice, setNotice] = useState<Notice | null>(first.notice);
   const engine = useRef<Engine | null>(null);
-  const latest = useRef(design);
-  latest.current = design;
 
+  const doc = history.present;
+  const { design } = doc;
   const item = design.items.find((i) => i.id === selectedId) ?? design.items[0]!;
+  const preview = built?.preview ?? null;
+  // Worked out from what is on screen, so it can never say "ready" for a design that is not built yet.
+  const state: State = failed === design ? 'error' : built?.design === design ? 'ready' : built ? 'working' : 'loading';
+  const latest = useRef({ doc, saved, state, item, preview });
+  latest.current = { doc, saved, state, item, preview };
 
-  const goBack = useCallback(() => {
-    const previous = loadPrevious();
-    if (previous) setDesign(withItem(previous));
-    setNotice(null);
+  /** Every change goes through here. Changes with the same key soon after each other undo together. */
+  const edit = useCallback((change_: (d: Design) => Design, key: string | null = null) => {
+    const now = Date.now();
+    setHistory((h) => {
+      const next = change_(h.present.design);
+      return sameDesign(next, h.present.design) ? h : change(h, { ...h.present, design: next }, key, now);
+    });
+  }, []);
+  const editItem = useCallback(
+    (change_: Partial<TextItem>, id = latest.current.item.id, key = `${id}:${Object.keys(change_).join()}`) =>
+      edit((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change_ } : i)) }), key),
+    [edit],
+  );
+
+  const store = useCallback(async (entry: SavedDesign): Promise<boolean> => {
+    try {
+      await saveDesign(entry);
+      setSaved((list) => [entry, ...list.filter((s) => s.id !== entry.id)].sort((a, b) => b.savedAt - a.savedAt));
+      return true;
+    } catch (e) {
+      console.error(e);
+      setNotice({ kind: 'error', text: 'This browser could not save the design. Download the design file instead.' });
+      return false;
+    }
   }, []);
 
+  const picture = useCallback(
+    () => (latest.current.state === 'ready' ? snapshot().catch(() => null) : Promise.resolve(null)),
+    [snapshot],
+  );
+
+  const save = useCallback(async () => {
+    const { doc } = latest.current;
+    await store({ ...doc, name: titleOf(doc.design), picture: await picture(), savedAt: Date.now() });
+  }, [store, picture]);
+
+  /**
+   * Puts unsaved work among the saved designs before something else takes its place.
+   * Returns false when there is nothing new to keep.
+   */
+  const keep = useCallback(
+    ({ id, design }: Doc, image: Promise<Blob | null>): boolean => {
+      const { saved } = latest.current;
+      if (empty(design) || sameDesign(design, sample()) || saved.some((s) => sameDesign(s.design, design))) return false;
+      // Changes to a saved design become a copy: only Save may replace what was saved.
+      const changed = saved.some((s) => s.id === id);
+      const name = titleOf(design) + (changed ? ' (unsaved changes)' : '');
+      void image.then((picture) => store({ id: changed ? newId() : id, name, design, picture, savedAt: Date.now() }));
+      return true;
+    },
+    [store],
+  );
+
+  const show = useCallback((next: Doc) => {
+    const now = Date.now();
+    setHistory((h) => change(h, next, null, now));
+    setSelectedId(next.design.items[0]!.id);
+  }, []);
   const sayOpened = useCallback(
-    () => setNotice({ kind: 'info', text: 'Design opened.', action: { label: 'Go back to my last design', run: goBack } }),
-    [goBack],
+    (before: Doc) => {
+      const back = (): void => {
+        show(before);
+        setNotice(null);
+      };
+      setNotice({ kind: 'info', text: 'Design opened.', action: { label: 'Go back to my last design', run: back } });
+    },
+    [show],
+  );
+  const replace = useCallback(
+    (next: Design, id = newId()) => {
+      const before = latest.current.doc;
+      const kept = keep(before, picture());
+      show({ id, design: withItem(next) });
+      if (empty(before.design)) setNotice(null);
+      else sayOpened(before);
+      return kept;
+    },
+    [keep, picture, show, sayOpened],
   );
   useEffect(() => {
-    if (first.replaced) sayOpened();
-  }, [first, sayOpened]);
+    if (!first.replaced) return;
+    keep(first.replaced, Promise.resolve(null));
+    sayOpened(first.replaced);
+  }, [first, keep, sayOpened]);
 
-  /** Shows an opened design and keeps the one it replaces within reach. */
-  const replace = useCallback(
-    (next: Design) => {
-      savePrevious(latest.current);
-      setDesign(withItem(next));
-      sayOpened();
-    },
-    [sayOpened],
-  );
-
+  const startNew = useCallback(() => {
+    const kept = replace({ ...newDesign(), items: [newItem('t1')] });
+    setNotice(kept ? { kind: 'info', text: 'Your last design is kept in My designs.' } : null);
+  }, [replace]);
   const openFile = useCallback(
     async (file: File) => {
       try {
@@ -83,26 +179,39 @@ export function useMaker() {
     },
     [replace],
   );
+  const openSaved = useCallback((s: SavedDesign) => replace(s.design, s.id), [replace]);
+
+  const remove = useCallback(async (id: string) => {
+    try {
+      await deleteDesign(id);
+      setSaved((list) => list.filter((s) => s.id !== id));
+    } catch (e) {
+      console.error(e);
+      setNotice({ kind: 'error', text: 'The design could not be deleted.' });
+    }
+  }, []);
+  /** Another tab may have saved or deleted designs. */
+  const refresh = useCallback(async () => {
+    const now = await loadStored();
+    if (now) setSaved(now.saved);
+  }, []);
 
   const retry = useCallback(() => {
     setNotice(null);
-    setState('working');
-    engine.current?.show(latest.current);
+    setFailed(null);
+    engine.current?.show(latest.current.doc.design);
   }, []);
 
   useEffect(() => {
     const e = new Engine();
     engine.current = e;
-    e.onPreview = (p, current) => {
-      setPreview(p);
-      if (current) {
-        setState('ready');
-        setNotice((n) => (n?.action?.label === 'Try again' ? null : n));
-      }
+    e.onPreview = (preview, design) => {
+      setBuilt({ preview, design });
+      setNotice((n) => (n?.action?.label === 'Try again' ? null : n));
     };
-    e.onError = (error) => {
+    e.onError = (error, design) => {
       console.error(error);
-      setState('error');
+      setFailed(design);
       const text =
         error.reason === 'network'
           ? 'Part of Name Maker could not be loaded. Check your connection.'
@@ -112,15 +221,20 @@ export function useMaker() {
     return () => e.dispose();
   }, [retry]);
 
-  useEffect(() => {
-    setState((s) => (s === 'loading' ? s : 'working'));
-    engine.current?.show(design);
-    saveDraft(design);
-  }, [design]);
+  const [keepDraft] = useState(() => {
+    let told = stored === null;
+    return draftKeeper((e) => {
+      console.error(e);
+      if (!told) setNotice(NOT_KEEPING);
+      told = true;
+    });
+  });
+  useEffect(() => engine.current?.show(design), [design]);
+  useEffect(() => keepDraft(doc), [doc, keepDraft]);
 
   // The link is in the design now. Leaving it in the address bar would bring it back on reload.
   useEffect(() => {
-    const clearHash = (): void => history.replaceState(null, '', location.pathname + location.search);
+    const clearHash = (): void => window.history.replaceState(null, '', location.pathname + location.search);
     if (hasDesignLink(location.hash)) clearHash();
     const onHash = (): void => {
       if (!hasDesignLink(location.hash)) return;
@@ -135,17 +249,66 @@ export function useMaker() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [replace]);
 
-  const editItem = useCallback((change: Partial<TextItem>) => {
-    setDesign((d) => {
-      const id = d.items.some((i) => i.id === selectedId) ? selectedId : d.items[0]!.id;
-      return { ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change } : i)) };
-    });
-  }, [selectedId]);
-  const editDesign = useCallback((change: (d: Design) => Design) => setDesign(change), []);
+  const goBack = useCallback(() => setHistory(undo), []);
+  const goForward = useCallback(() => setHistory(redo), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
+      // On an Arabic keyboard the Z key types a letter of its own, so go by its place instead.
+      const key = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.replace('Key', '').toLowerCase();
+      if (key !== 'z' && !(key === 'y' && !e.shiftKey)) return;
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) goForward();
+      else goBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goBack, goForward]);
+
+  const add = useCallback(() => {
+    const { doc, preview, item } = latest.current;
+    const added = addItem(doc.design, preview?.items ?? [], item.id);
+    edit(() => added.design);
+    setSelectedId(added.id);
+  }, [edit]);
+  const removeSelected = useCallback(() => {
+    const { id } = latest.current.item;
+    edit((d) => removeItem(d, id));
+  }, [edit]);
+
+  const fonts = useMemo(() => merge(uploads, design.fonts), [uploads, design.fonts]);
+  const applyFont = useCallback(
+    (fontId: string, among: UploadedFont[]) => {
+      const { id } = latest.current.item;
+      edit((d) =>
+        keepUsedFonts({
+          ...d,
+          fonts: merge(d.fonts, among.filter((f) => f.id === fontId)),
+          items: d.items.map((i) => (i.id === id ? { ...i, fontId, fallbackFontId: null } : i)),
+        }),
+      );
+    },
+    [edit],
+  );
+  const pickFont = useCallback((fontId: string) => applyFont(fontId, fonts), [applyFont, fonts]);
+  const uploadFont = useCallback(
+    async (file: File) => {
+      try {
+        if (file.size > MAX_FONT_BYTES) throw new EngineError('upload', 'too-big');
+        const font = await engine.current!.font(file.name, new Uint8Array(await file.arrayBuffer()));
+        setUploads((list) => merge(list, [font]));
+        applyFont(font.id, [font]);
+        setNotice(null);
+      } catch (e) {
+        setNotice({ kind: 'error', text: uploadErrorText(e instanceof EngineError ? e : null) });
+      }
+    },
+    [applyFont],
+  );
 
   const makeFile = useCallback(async (kind: FileKind, title: string): Promise<Uint8Array | null> => {
     try {
-      return await engine.current!.file(kind, latest.current, title);
+      return await engine.current!.file(kind, latest.current.doc.design, title);
     } catch (e) {
       console.error(e);
       const reason = e instanceof EngineError && e.reason === 'network' ? ' Check your connection.' : '';
@@ -154,5 +317,12 @@ export function useMaker() {
     }
   }, []);
 
-  return { design, item, preview, state, notice, setNotice, setSelectedId, editItem, editDesign, openFile, makeFile };
+  const isSaved = useMemo(() => saved.some((s) => s.id === doc.id && sameDesign(s.design, doc.design)), [saved, doc]);
+  return {
+    design, item, preview, state, notice, setNotice, select: setSelectedId, edit, editItem, add, removeSelected,
+    undo: history.past.length > 0 ? goBack : null,
+    redo: history.future.length > 0 ? goForward : null,
+    fonts, pickFont, uploadFont, openFile, startNew, makeFile,
+    saved, isSaved, canSave: !isSaved && !empty(design), save, openSaved, remove, bringBack: store, refresh,
+  };
 }

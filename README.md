@@ -6,7 +6,7 @@ Turns Arabic, English or mixed text into models you can 3D print. It runs entire
 
 ## What works now
 
-Stage 1 of 8: type text, pick the word order, choose from 37 fonts, set size, height and colours, join loose dots and letters with a backing or bridges, and download a colour 3MF, an STL, a picture or the design itself. The [roadmap](docs/superpowers/plans/2026-12-23-roadmap.md) lists what comes next.
+Stage 2 of 8: combine several names in one design, start from a suggested layout, then drag, turn and resize names on the model. Choose from 37 fonts or upload your own, pick the word order, join loose dots and letters with a backing or bridges, undo anything, keep designs in the browser, and download a colour 3MF, an STL, a picture or the design itself. The [roadmap](docs/superpowers/plans/2026-12-23-roadmap.md) lists what comes next.
 
 No fit, clearance or strength has been proven on a real print yet.
 

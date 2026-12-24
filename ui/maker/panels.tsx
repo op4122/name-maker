@@ -1,11 +1,16 @@
+import { useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { PRINT } from '../../config/print.ts';
-import { MAX_TEXT, RANGE, type Design, type TextItem } from '../../core/design.ts';
+import { MAX_ITEMS, MAX_TEXT, RANGE, type Design, type TextItem } from '../../core/design.ts';
 import { applyFix } from '../../core/fixes.ts';
-import { fontById } from '../../core/fonts/catalog.ts';
+import { FONTS } from '../../core/fonts/catalog.ts';
+import type { UploadedFont } from '../../core/fonts/own.ts';
+import type { Layout } from '../../core/layout/suggest.ts';
+import { wordOrders } from '../../core/text/order.ts';
 import type { Preview } from '../../worker/protocol.ts';
 import { Choice, ColorField, NumberField, Section } from './fields.tsx';
-import { wordOrders } from '../../core/text/order.ts';
 import { FontPicker } from './FontPicker.tsx';
+import { LayoutPanel } from './LayoutPanel.tsx';
 import type { State } from './useMaker.ts';
 import { fixText, warningText } from './words.ts';
 
@@ -28,26 +33,59 @@ function OrderPicker({ item, onChange }: { item: TextItem; onChange: (change: Pa
   );
 }
 
-export function TextPanel({ item, items, onSelect, onChange }: {
+export function TextPanel({ item, items, fonts, preview, onSelect, onAdd, onRemove, onChange, onFont, onUpload, onPlace }: {
   item: TextItem;
   items: TextItem[];
+  /** Uploaded fonts. */
+  fonts: UploadedFont[];
+  preview: Preview | null;
   onSelect: (id: string) => void;
+  onAdd: () => void;
+  onRemove: () => void;
   onChange: (change: Partial<TextItem>) => void;
+  onFont: (id: string) => void;
+  onUpload: (file: File) => void;
+  onPlace: (layout: Layout) => void;
 }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const several = items.length > 1;
+  const turn = <NumberField label="Turn" value={item.rotation} min={RANGE.rotation[0]} max={RANGE.rotation[1]} step={1} unit="°" onChange={(rotation) => onChange({ rotation })} />;
   return (
     <>
       <Section title="Text">
-        {items.length > 1 && (
+        {several && (
           <Choice label="Editing" value={item.id} options={items.map((i) => ({ value: i.id, label: i.text.trim().slice(0, 16) || 'Empty' }))} onChange={onSelect} />
         )}
-        <textarea aria-label="Text" dir="auto" rows={2} maxLength={MAX_TEXT} value={item.text} onChange={(e) => onChange({ text: e.target.value })} />
+        <textarea ref={box} aria-label="Text" dir="auto" rows={2} maxLength={MAX_TEXT} value={item.text} onChange={(e) => onChange({ text: e.target.value })} />
+        <div className="pair">
+          <button
+            type="button"
+            disabled={items.length >= MAX_ITEMS}
+            onClick={() => {
+              // Shown before the focus moves, so phones open the keyboard for the new text.
+              flushSync(onAdd);
+              box.current?.focus();
+            }}
+          >
+            Add text
+          </button>
+          {several && <button type="button" onClick={onRemove}>Remove this text</button>}
+        </div>
         <OrderPicker item={item} onChange={onChange} />
         <NumberField label="Font size" value={item.size} min={RANGE.size[0]} max={200} step={1} onChange={(size) => onChange({ size })} />
         <NumberField label="Height" value={item.height} min={RANGE.height[0]} max={30} step={0.2} onChange={(height) => onChange({ height })} />
         <ColorField label="Letter colour" value={item.color} onChange={(color) => onChange({ color })} />
       </Section>
+      <LayoutPanel layouts={preview?.layouts ?? []} items={items} built={preview?.items ?? []} onPlace={onPlace} />
+      {several && (
+        <Section title="Position">
+          <NumberField label="Across" value={item.x} min={-150} max={150} step={0.5} onChange={(x) => onChange({ x })} />
+          <NumberField label="Up" value={item.y} min={-150} max={150} step={0.5} onChange={(y) => onChange({ y })} />
+          {turn}
+        </Section>
+      )}
       <Section title="Font">
-        <FontPicker item={item} onChange={(fontId) => onChange({ fontId, fallbackFontId: null })} />
+        <FontPicker item={item} own={fonts} onChange={onFont} onUpload={onUpload} />
       </Section>
       <details className="section">
         <summary>Spacing and direction</summary>
@@ -55,6 +93,7 @@ export function TextPanel({ item, items, onSelect, onChange }: {
         <p className="hint">Arabic letters that join stay joined.</p>
         <NumberField label="Line spacing" value={item.lineSpacing} min={RANGE.lineSpacing[0]} max={3} step={0.05} unit="×" onChange={(lineSpacing) => onChange({ lineSpacing })} />
         <NumberField label="Extra thickness" value={item.thicken} min={0} max={2} step={0.05} onChange={(thicken) => onChange({ thicken })} />
+        {!several && turn}
         <Choice label="Line up" value={item.align} options={[{ value: 'start', label: 'Start' }, { value: 'center', label: 'Centre' }, { value: 'end', label: 'End' }]} onChange={(align) => onChange({ align })} />
         <Choice label="Direction" value={item.direction} options={[{ value: 'auto', label: 'Automatic' }, { value: 'rtl', label: 'Right to left' }, { value: 'ltr', label: 'Left to right' }]} onChange={(direction) => onChange({ direction })} />
       </details>
@@ -78,7 +117,7 @@ export function ChecksPanel({ design, preview, state, onFix, onPoint }: {
         <ul className="warnings">
           {warnings.map((w, i) => {
             const item = design.items.find((x) => x.id === w.itemId);
-            const { title, detail } = warningText(w, fontById(item?.fontId ?? '')?.name ?? 'This font', item?.text.trim().split('\n')[0]!.slice(0, 20) ?? '');
+            const { title, detail } = warningText(w, [...FONTS, ...design.fonts].find((f) => f.id === item?.fontId)?.name ?? 'This font', item?.text.trim().split('\n')[0]!.slice(0, 20) ?? '');
             return (
               <li key={`${w.kind}-${w.itemId}-${i}`} className={w.level} onPointerEnter={() => onPoint(i)} onPointerLeave={() => onPoint(null)}>
                 <strong>{title}</strong>
@@ -97,7 +136,7 @@ export function ChecksPanel({ design, preview, state, onFix, onPoint }: {
   );
 }
 
-export function HoldPanel({ design, onChange }: { design: Design; onChange: (change: (d: Design) => Design) => void }) {
+export function HoldPanel({ design, onChange }: { design: Design; onChange: (change: (d: Design) => Design, key?: string) => void }) {
   const { backing, bridge } = design;
   return (
     <Section title="Hold letters together">
@@ -109,15 +148,15 @@ export function HoldPanel({ design, onChange }: { design: Design; onChange: (cha
       />
       {design.hold === 'backing' && (
         <>
-          <NumberField label="Edge" value={backing.margin} min={RANGE.backingMargin[0]} max={15} step={0.5} onChange={(margin) => onChange((d) => ({ ...d, backing: { ...d.backing, margin } }))} />
-          <NumberField label="Thickness" value={backing.thickness} min={RANGE.backingThickness[0]} max={10} step={0.2} onChange={(thickness) => onChange((d) => ({ ...d, backing: { ...d.backing, thickness } }))} />
-          <ColorField label="Backing colour" value={backing.color} onChange={(color) => onChange((d) => ({ ...d, backing: { ...d.backing, color } }))} />
+          <NumberField label="Edge" value={backing.margin} min={RANGE.backingMargin[0]} max={15} step={0.5} onChange={(margin) => onChange((d) => ({ ...d, backing: { ...d.backing, margin } }), 'margin')} />
+          <NumberField label="Thickness" value={backing.thickness} min={RANGE.backingThickness[0]} max={10} step={0.2} onChange={(thickness) => onChange((d) => ({ ...d, backing: { ...d.backing, thickness } }), 'thickness')} />
+          <ColorField label="Backing colour" value={backing.color} onChange={(color) => onChange((d) => ({ ...d, backing: { ...d.backing, color } }), 'backing-color')} />
         </>
       )}
       {design.hold === 'bridges' && (
         <>
-          <NumberField label="Bridge width" value={bridge.width} min={RANGE.bridgeWidth[0]} max={10} step={0.2} onChange={(width) => onChange((d) => ({ ...d, bridge: { ...d.bridge, width } }))} />
-          <NumberField label="Bridge height" value={Math.round(bridge.heightRatio * 100)} min={RANGE.bridgeHeightRatio[0] * 100} max={100} step={5} unit="%" onChange={(p) => onChange((d) => ({ ...d, bridge: { ...d.bridge, heightRatio: p / 100 } }))} />
+          <NumberField label="Bridge width" value={bridge.width} min={RANGE.bridgeWidth[0]} max={10} step={0.2} onChange={(width) => onChange((d) => ({ ...d, bridge: { ...d.bridge, width } }), 'bridge-width')} />
+          <NumberField label="Bridge height" value={Math.round(bridge.heightRatio * 100)} min={RANGE.bridgeHeightRatio[0] * 100} max={100} step={5} unit="%" onChange={(p) => onChange((d) => ({ ...d, bridge: { ...d.bridge, heightRatio: p / 100 } }), 'bridge-height')} />
         </>
       )}
     </Section>

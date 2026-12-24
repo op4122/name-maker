@@ -13,8 +13,10 @@ interface NumberFieldProps {
 /** A slider for exploring and a box for exact values. */
 export function NumberField({ label, value, min, max, step, unit = 'mm', onChange }: NumberFieldProps) {
   const id = useId();
-  // While typing, the box may hold something unfinished such as "4." or nothing.
-  const [typed, setTyped] = useState<string | null>(null);
+  // While typing, the box may hold something unfinished such as "4." or nothing. It counts only
+  // for the value it was typed for, so an undo or a drag on the model shows at once.
+  const [draft, setDraft] = useState<{ text: string; value: number } | null>(null);
+  const typed = draft?.value === value ? draft.text : null;
   const commit = (text: string): void => {
     const n = Number(text);
     if (text.trim() !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
@@ -33,13 +35,15 @@ export function NumberField({ label, value, min, max, step, unit = 'mm', onChang
           step={step}
           value={typed ?? value}
           onChange={(e) => {
-            setTyped(e.target.value);
-            const n = Number(e.target.value);
-            if (n >= min && n <= max) commit(e.target.value);
+            const text = e.target.value;
+            const n = Number(text);
+            const allowed = text.trim() !== '' && n >= min && n <= max;
+            setDraft({ text, value: allowed ? n : value });
+            if (allowed) commit(text);
           }}
           onBlur={(e) => {
-            commit(e.target.value);
-            setTyped(null);
+            if (typed !== null) commit(e.target.value);
+            setDraft(null);
           }}
         />
         <span aria-hidden="true">{unit}</span>

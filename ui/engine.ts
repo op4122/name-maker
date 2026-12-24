@@ -1,11 +1,12 @@
 import type { Design } from '../core/design.ts';
+import type { UploadedFont } from '../core/fonts/own.ts';
 import type { FileKind, Preview, Request, Response } from '../worker/protocol.ts';
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id' | 'siteRoot'> : never;
 
 export class EngineError extends Error {
-  readonly reason: 'network' | 'internal';
-  constructor(reason: 'network' | 'internal', message: string) {
+  readonly reason: 'network' | 'internal' | 'upload';
+  constructor(reason: 'network' | 'internal' | 'upload', message: string) {
     super(message);
     this.reason = reason;
   }
@@ -19,13 +20,15 @@ export class Engine {
   private readonly siteRoot = new URL(import.meta.env.BASE_URL, document.baseURI).href;
   private readonly waiting = new Map<number, { resolve: (r: Response & { ok: true }) => void; reject: (e: EngineError) => void }>();
   private worker: Worker | null = null;
+  /** Uploaded fonts that the worker already has. They can be megabytes, so each is sent once. */
+  private readonly sent = new Set<string>();
   private nextId = 1;
   private busy = false;
   private newest: Design | null = null;
 
-  /** Called with each finished build. `current` is false when a newer one is on its way. */
-  onPreview: (preview: Preview, current: boolean) => void = () => {};
-  onError: (error: EngineError) => void = () => {};
+  /** Called with each finished build and the design it shows, which may no longer be the newest. */
+  onPreview: (preview: Preview, design: Design) => void = () => {};
+  onError: (error: EngineError, design: Design) => void = () => {};
 
   show(design: Design): void {
     this.newest = design;
@@ -38,11 +41,19 @@ export class Engine {
     return answer.bytes;
   }
 
+  /** Checks an uploaded font. A refusal is an EngineError with reason 'upload' and its code as message. */
+  async font(name: string, bytes: Uint8Array): Promise<UploadedFont> {
+    const answer = await this.ask({ type: 'font', name, bytes });
+    if (answer.type !== 'font') throw new EngineError('internal', 'Unexpected answer');
+    return answer.font;
+  }
+
   dispose(): void {
     this.worker?.terminate();
   }
 
   private start(): Worker {
+    this.sent.clear();
     const worker = new Worker(new URL('../worker/geometry.worker.ts', import.meta.url), { type: 'module' });
     worker.addEventListener('message', ({ data }: MessageEvent<Response>) => {
       const job = this.waiting.get(data.id);
@@ -72,12 +83,18 @@ export class Engine {
       this.newest = null;
       try {
         const answer = await this.ask({ type: 'build', design });
-        if (answer.type === 'build') this.onPreview(answer.preview, this.newest === null);
+        if (answer.type === 'build') this.onPreview(answer.preview, design);
       } catch (e) {
-        if (this.newest === null) this.onError(e as EngineError);
+        if (this.newest === null) this.onError(e as EngineError, design);
       }
     }
     this.busy = false;
+  }
+
+  private light(design: Design): Design {
+    const fonts = design.fonts.map((f) => (this.sent.has(f.id) ? { ...f, data: '' } : f));
+    design.fonts.forEach((f) => this.sent.add(f.id));
+    return { ...design, fonts };
   }
 
   private ask(request: WithoutId<Request>): Promise<Response & { ok: true }> {
@@ -85,7 +102,8 @@ export class Engine {
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
       this.worker ??= this.start();
-      this.worker.postMessage({ ...request, id, siteRoot: this.siteRoot });
+      const message = 'design' in request ? { ...request, design: this.light(request.design) } : request;
+      this.worker.postMessage({ ...message, id, siteRoot: this.siteRoot });
     });
   }
 }

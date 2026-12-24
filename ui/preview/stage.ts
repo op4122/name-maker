@@ -43,7 +43,9 @@ export class Stage {
   private anchors: { text: string; at: THREE.Vector3; side: DimensionLabel['side'] }[] = [];
   private frame = 0;
   private moved = false;
+  private from: 'angle' | 'top' = 'angle';
 
+  /** Called after each frame, when the camera or the model may have changed. */
   onLabels: (labels: DimensionLabel[]) => void = () => {};
 
   constructor(host: HTMLElement) {
@@ -113,7 +115,8 @@ export class Stage {
   }
 
   /** Frames the model, from an angle or straight from above. */
-  fit(from: 'angle' | 'top' = 'angle'): void {
+  fit(from: 'angle' | 'top' = this.from): void {
+    this.from = from;
     const box = this.box.isEmpty() ? new THREE.Box3(new THREE.Vector3(-60, -40, 0), new THREE.Vector3(60, 40, 5)) : this.box;
     const centre = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -126,6 +129,30 @@ export class Stage {
     this.controls.update();
     this.moved = false;
     this.draw();
+  }
+
+  /** Stops framing the model after each build, so it stays put under the pointer. */
+  hold(): void {
+    this.moved = true;
+  }
+  /** Frames the model again at its next build. */
+  follow(): void {
+    this.moved = false;
+  }
+
+  /** Where a point of the model is on screen, in pixels from the corner of the pane. */
+  toScreen(x: number, y: number, z: number): { x: number; y: number } {
+    this.camera.updateMatrixWorld();
+    const p = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.host.clientWidth, y: ((1 - p.y) / 2) * this.host.clientHeight };
+  }
+  /** Where a point on screen meets the level `z` above the bed. Null when it looks past the level. */
+  toLevel(x: number, y: number, z: number): { x: number; y: number } | null {
+    this.camera.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / this.host.clientWidth) * 2 - 1, 1 - (y / this.host.clientHeight) * 2), this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), new THREE.Vector3());
+    return hit && { x: hit.x, y: hit.y };
   }
 
   /** A clean picture of the whole model alone, on white, from the current angle. */
@@ -142,12 +169,14 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.renderer.setClearColor(0xffffff, 1);
     this.renderer.render(this.scene, camera);
-    const blob = await new Promise<Blob | null>((done) => this.renderer.domElement.toBlob(done, 'image/png'));
+    // The canvas is copied at once, so the view can be restored without waiting for the file.
+    const made = new Promise<Blob | null>((done) => this.renderer.domElement.toBlob(done, 'image/png'));
     hidden.forEach((g) => (g.visible = true));
     this.renderer.setClearColor(0xffffff, 0);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(x, y);
     this.draw();
+    const blob = await made;
     if (!blob) throw new Error('The picture could not be made');
     return blob;
   }

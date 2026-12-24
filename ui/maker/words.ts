@@ -2,6 +2,9 @@ import { PRINT } from '../../config/print.ts';
 import type { DesignErrorCode } from '../../core/design.ts';
 import type { Fix } from '../../core/fixes.ts';
 import { fontById } from '../../core/fonts/catalog.ts';
+import { MAX_FONT_BYTES } from '../../core/fonts/own.ts';
+import type { UploadErrorCode } from '../../core/fonts/upload.ts';
+import type { LayoutId } from '../../core/layout/suggest.ts';
 import type { Preview } from '../../worker/protocol.ts';
 
 type Warning = Preview['warnings'][number];
@@ -48,6 +51,29 @@ export function fixText(fix: Fix): string {
       return 'Shrink to fit';
   }
 }
+
+/** `error` is null when the file could not even be read. */
+export function uploadErrorText(error: { reason: string; message: string } | null): string {
+  if (error?.reason === 'network') return 'The font could not be checked. Check your connection.';
+  if (error?.reason !== 'upload') return 'The font file could not be read. Try choosing it again.';
+  switch (error.message as UploadErrorCode) {
+    case 'web-font':
+      return 'This font file is made for web pages. Choose the TTF or OTF file of the font.';
+    case 'collection':
+      return 'This file holds several fonts. Choose a TTF or OTF file with one font.';
+    case 'too-big':
+      return `This font is larger than ${MAX_FONT_BYTES / 1024 / 1024} MB, which makes designs too heavy to save.`;
+    case 'not-a-font':
+      return 'This is not a working TTF or OTF font file.';
+  }
+}
+
+export const LAYOUT_NAME: Record<LayoutId, string> = {
+  overlap: 'Overlapping',
+  cross: 'Crossed',
+  stack: 'One above the other',
+  row: 'Side by side',
+};
 
 export const OPEN_ERROR: Record<DesignErrorCode, { file: string; link: string }> = {
   damaged: {

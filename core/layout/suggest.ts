@@ -34,6 +34,7 @@ const DETAIL = 0.1;
 const STEP = Math.max(1.2, PRINT.limits.minStep);
 
 const boxOf = (paths: Polygons): Bounds => boundsOf(paths) ?? { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+const touch = (a: Bounds, b: Bounds): boolean => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
 const boxOfAll = (placed: Standing[]): Bounds => boxOf(placed.flatMap((p) => p.paths));
 
 /** Moves a finished layout so that its middle is at 0,0. */
@@ -51,6 +52,7 @@ function overlap(items: LayoutItem[], heights: number[]): Omit<Placement, 'itemI
   for (let k = 1; k < items.length; k++) {
     const { paths } = items[k]!;
     const box = boxOf(paths);
+    const boxes = placed.map((p) => boxOf(p.paths));
     const before = boxOfAll(placed);
     const middle = (before.minX + before.maxX) / 2;
     const tall = Math.min(box.maxY - box.minY, before.maxY - before.minY);
@@ -64,14 +66,17 @@ function overlap(items: LayoutItem[], heights: number[]): Omit<Placement, 'itemI
         if (best && score <= best.score) continue;
         const moved = transform(paths, x, y);
         const touching = areaOf(intersect(moved, placed.at(-1)!.paths));
-        if (touching > 5 && readable([...placed, { paths: moved, height: heights[k]! }], GOOD)) best = { x, y, score };
+        const near = { minX: box.minX + x, maxX: box.maxX + x, minY: box.minY + y, maxY: box.maxY + y };
+        const around = placed.filter((_, i) => touch(boxes[i]!, near));
+        if (touching > 5 && readable([...around, { paths: moved, height: heights[k]! }], GOOD)) best = { x, y, score };
       }
     }
     if (!best) return null;
     placed.push({ paths: transform(paths, best.x, best.y), height: heights[k]! });
     at.push({ x: best.x, y: best.y, rotation: 0, height: heights[k]! });
   }
-  return at;
+  // Only neighbours were compared on the way, so look once at the whole.
+  return readable(placed) ? at : null;
 }
 
 /** The second name upright through the first, near its middle, where it hides the least. */

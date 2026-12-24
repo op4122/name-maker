@@ -1,11 +1,10 @@
 import { toBase64 } from '../base64.ts';
-import { ownFontId, type UploadedFont } from './own.ts';
+import { MAX_FONT_BYTES, ownFontId, type UploadedFont } from './own.ts';
 import { openFont } from './store.ts';
 import { glyphOutline } from '../text/outline.ts';
 
+export { MAX_FONT_BYTES };
 export type { UploadedFont };
-/** Larger files make designs too heavy to save and send. */
-export const MAX_FONT_BYTES = 8 * 1024 * 1024;
 
 export type UploadErrorCode = 'web-font' | 'collection' | 'not-a-font' | 'too-big';
 export class UploadError extends Error {

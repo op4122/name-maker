@@ -1,3 +1,4 @@
+import type { UploadErrorCode } from '../core/fonts/upload.ts';
 import { NetworkError, type Request, type Response } from './protocol.ts';
 
 // The shaping library is still loading when its module is imported, and messages that arrive
@@ -15,6 +16,10 @@ self.addEventListener('message', ({ data }: MessageEvent<Request>) => {
       started = true;
       self.postMessage(await answer(data));
     } catch (e) {
+      if (e instanceof Error && e.name === 'UploadError') {
+        self.postMessage({ id: data.id, ok: false, reason: 'upload', message: e.message as UploadErrorCode } satisfies Response);
+        return;
+      }
       const reason = !started ? 'start' : e instanceof NetworkError ? 'network' : 'internal';
       self.postMessage({ id: data.id, ok: false, reason, message: e instanceof Error ? e.message : String(e) } satisfies Response);
     }

@@ -103,5 +103,5 @@ screenshots for checking by eye.
 ## Stages
 
 1 core text, fused, export. 2 several items and layout. 3 product styles.
-4 interlocked. 5 snap and fit test. 6 long text and splitting. 7 customer screen.
-8 polish. After each: all tests pass, commit, deploy, and a "try this" note.
+4 interlocked. 5 snap and fit test. 6 customer screen. 7 long text and splitting.
+8 polish. (Changed 2026-12-24: names and name products come before long text.) After each: all tests pass, commit, deploy, and a "try this" note.

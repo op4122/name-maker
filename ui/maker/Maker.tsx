@@ -1,12 +1,15 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { serializeDesign } from '../../core/design.ts';
 import { fileName } from '../../core/export/names.ts';
-import { encodeLink } from '../../core/share.ts';
+import { applyFix } from '../../core/fixes.ts';
+import { encodeLink, linkProblem } from '../../core/share.ts';
 import type { FileKind } from '../../worker/protocol.ts';
 import { PreviewPane, type PreviewHandle } from '../preview/PreviewPane.tsx';
+import { DesignsDialog } from './DesignsDialog.tsx';
 import { Section } from './fields.tsx';
+import type { Stored } from './library.ts';
 import { ChecksPanel, HoldPanel, SummaryPanel, TextPanel } from './panels.tsx';
-import { useMaker } from './useMaker.ts';
+import { titleOf, useMaker } from './useMaker.ts';
 
 function save(data: Blob, name: string): void {
   const url = URL.createObjectURL(data);
@@ -18,15 +21,23 @@ function save(data: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function Maker() {
-  const maker = useMaker();
+const Arrow = ({ flipped = false }: { flipped?: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" style={flipped ? { transform: 'scaleX(-1)' } : undefined}>
+    <path d="M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3" />
+  </svg>
+);
+
+export function Maker({ stored }: { stored: Stored | null }) {
+  const pane = useRef<PreviewHandle>(null);
+  const snapshot = useCallback(async () => (pane.current ? pane.current.picture(480, 300) : null), []);
+  const maker = useMaker(stored, snapshot);
   const { design, item, preview, state, notice, setNotice } = maker;
   const [pointed, setPointed] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const pane = useRef<PreviewHandle>(null);
+  const [listOpen, setListOpen] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
-  const title = design.name.trim() || design.items.map((i) => i.text.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' + ');
+  const title = titleOf(design);
   const canExport = state === 'ready' && preview?.exportable === true && !saving;
 
   const download = async (kind: FileKind): Promise<void> => {
@@ -42,7 +53,12 @@ export function Maker() {
       setNotice({ kind: 'error', text: 'The picture could not be made in this browser.' });
     }
   };
+  const saveFile = (): void => save(new Blob([serializeDesign(design)], { type: 'application/json' }), fileName(title, 'json'));
   const copyLink = async (): Promise<void> => {
+    if (linkProblem(design)) {
+      setNotice({ kind: 'error', text: 'A link cannot carry your uploaded font. Send the design as a file instead.', action: { label: 'Download it', run: saveFile } });
+      return;
+    }
     const link = `${location.origin}${location.pathname}#${encodeLink(design)}`;
     try {
       await navigator.clipboard.writeText(link);
@@ -58,9 +74,16 @@ export function Maker() {
     <div className="maker">
       <header>
         <h1>Name Maker</h1>
-        <input className="name" aria-label="Design name" dir="auto" placeholder={title || 'Name this design'} value={design.name} maxLength={120} onChange={(e) => maker.editDesign((d) => ({ ...d, name: e.target.value }))} />
-        <button type="button" onClick={() => picker.current?.click()}>Open</button>
-        <button type="button" onClick={() => void copyLink()}>Copy link</button>
+        <input className="name" aria-label="Design name" dir="auto" placeholder={title || 'Name this design'} value={design.name} maxLength={120} onChange={(e) => maker.edit((d) => ({ ...d, name: e.target.value }), 'name')} />
+        <div className="tools">
+          <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={!maker.undo} onClick={() => maker.undo?.()}><Arrow /></button>
+          <button type="button" className="icon" aria-label="Redo" title="Redo" disabled={!maker.redo} onClick={() => maker.redo?.()}><Arrow flipped /></button>
+          <button type="button" disabled={!maker.canSave} onClick={() => void maker.save()}>{maker.isSaved ? 'Saved' : 'Save'}</button>
+          <button type="button" onClick={() => { setListOpen(true); void maker.refresh(); }}>My designs</button>
+          <button type="button" onClick={() => { maker.startNew(); pane.current?.follow(); }}>New</button>
+          <button type="button" onClick={() => picker.current?.click()}>Open file</button>
+          <button type="button" onClick={() => void copyLink()}>Copy link</button>
+        </div>
         <input
           ref={picker}
           type="file"
@@ -83,26 +106,64 @@ export function Maker() {
         </div>
       )}
 
-      <PreviewPane ref={pane} preview={preview} state={state} highlighted={pointed} />
+      <PreviewPane
+        ref={pane}
+        preview={preview}
+        state={state}
+        highlighted={pointed}
+        items={design.items}
+        selectedId={item.id}
+        onSelect={maker.select}
+        onEdit={maker.editItem}
+      />
 
       <div className="panel text-panel">
-        <TextPanel item={item} items={design.items} onSelect={maker.setSelectedId} onChange={maker.editItem} />
+        <TextPanel
+          item={item}
+          items={design.items}
+          fonts={maker.fonts}
+          preview={preview}
+          onSelect={maker.select}
+          onAdd={maker.add}
+          onRemove={maker.removeSelected}
+          onChange={(change) => maker.editItem(change)}
+          onFont={maker.pickFont}
+          onUpload={(file) => void maker.uploadFont(file)}
+          onPlace={({ placements }) => {
+            pane.current?.follow();
+            maker.edit((d) => applyFix(d, { type: 'place', placements }));
+          }}
+        />
       </div>
 
       <div className="panel print-panel">
-        <ChecksPanel design={design} preview={preview} state={state} onFix={maker.editDesign} onPoint={setPointed} />
-        <HoldPanel design={design} onChange={maker.editDesign} />
+        <ChecksPanel design={design} preview={preview} state={state} onFix={maker.edit} onPoint={setPointed} />
+        <HoldPanel design={design} onChange={maker.edit} />
         <SummaryPanel preview={preview} />
         <Section title="Download" className="download">
           <div className="downloads">
             <button type="button" className="primary" disabled={!canExport} onClick={() => void download('3mf')}>Download 3MF</button>
             <button type="button" disabled={!canExport} onClick={() => void download('stl')}>STL</button>
             <button type="button" disabled={state !== 'ready' || !preview?.parts.length} onClick={() => void picture()}>Picture</button>
-            <button type="button" onClick={() => save(new Blob([serializeDesign(design)], { type: 'application/json' }), fileName(title, 'json'))}>Design file</button>
+            <button type="button" onClick={saveFile}>Design file</button>
           </div>
           <p className="hint">3MF keeps each colour separate for Bambu Studio. STL is one shape without colour.</p>
         </Section>
       </div>
+
+      {listOpen && (
+        <DesignsDialog
+          designs={maker.saved}
+          onOpen={(d) => {
+            setListOpen(false);
+            pane.current?.follow();
+            maker.openSaved(d);
+          }}
+          onDelete={maker.remove}
+          onBringBack={maker.bringBack}
+          onClose={() => setListOpen(false)}
+        />
+      )}
     </div>
   );
 }

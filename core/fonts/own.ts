@@ -7,6 +7,9 @@ export interface UploadedFont {
   data: string;
 }
 
+/** Larger files make designs too heavy to save and send. */
+export const MAX_FONT_BYTES = 8 * 1024 * 1024;
+
 /** Two different hashes together, so two fonts in one workshop never share an id. */
 export function ownFontId(data: string): string {
   let a = 0x811c9dc5;
