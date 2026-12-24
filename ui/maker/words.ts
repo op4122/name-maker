@@ -8,7 +8,7 @@ type Warning = Preview['warnings'][number];
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-export function warningText(w: Warning, fontName: string): { title: string; detail: string } {
+export function warningText(w: Warning, fontName: string, itemText: string): { title: string; detail: string } {
   const { minStroke, minGap } = PRINT.limits;
   switch (w.kind) {
     case 'loose':
@@ -21,6 +21,8 @@ export function warningText(w: Warning, fontName: string): { title: string; deta
       return { title: plural(w.count, 'narrow gap', 'narrow gaps'), detail: `Under ${minGap} mm, so it may close up.` };
     case 'same-height':
       return { title: 'Crossing names are the same height', detail: 'They blend together where they cross.' };
+    case 'covered':
+      return { title: 'Hard to read', detail: `Taller names hide ${w.count}% of ${itemText ? `"${itemText}"` : 'this one'}, or one of its dots.` };
     case 'too-big':
       return { title: 'Larger than the print bed', detail: `The bed is ${PRINT.printer.bed.x} × ${PRINT.printer.bed.y} mm.` };
   }
@@ -40,6 +42,8 @@ export function fixText(fix: Fix): string {
       return 'Fill the gaps';
     case 'raise':
       return `Raise one to ${fix.height} mm`;
+    case 'place':
+      return 'Move them apart';
     case 'scale':
       return 'Shrink to fit';
   }

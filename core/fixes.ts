@@ -1,3 +1,4 @@
+import type { Placement } from './layout/suggest.ts';
 import { RANGE, type Design, type Hold, type TextItem } from './design.ts';
 
 /** A change the app can offer. Nothing is applied until the user chooses it. */
@@ -8,6 +9,7 @@ export type Fix =
   | { type: 'thicken'; itemId: string; by: number }
   | { type: 'fill-gaps'; itemId: string }
   | { type: 'raise'; itemId: string; height: number }
+  | { type: 'place'; placements: Placement[] }
   | { type: 'scale'; factor: number };
 
 const tidy = (n: number): number => Math.round(n * 100) / 100;
@@ -32,6 +34,15 @@ export function applyFix(design: Design, fix: Fix): Design {
       return edit(fix.itemId, () => ({ fillGaps: true }));
     case 'raise':
       return edit(fix.itemId, () => ({ height: within(tidy(fix.height), RANGE.height) }));
+    case 'place':
+      return {
+        ...design,
+        items: design.items.map((i) => {
+          const to = fix.placements.find((p) => p.itemId === i.id);
+          if (!to) return i;
+          return { ...i, x: within(to.x, RANGE.position), y: within(to.y, RANGE.position), rotation: to.rotation, height: within(to.height, RANGE.height) };
+        }),
+      };
     case 'scale': {
       // Rounded down, so the result never ends up a hair too large.
       const by = (n: number): number => Math.floor(n * fix.factor * 100) / 100;

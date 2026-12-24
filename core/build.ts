@@ -6,20 +6,23 @@ import type { FontStore } from './fonts/store.ts';
 import { narrowGaps, thickenNeeded, thinSpots } from './geom/checks.ts';
 import { backing, bridge } from './geom/connect.ts';
 import { areaOf, closeGaps, intersect, offset, regions, transform, union, type Polygons } from './geom/poly.ts';
+import { covered, hidesTooMuch } from './layout/cover.ts';
+import { suggestLayouts, type LayoutItem } from './layout/suggest.ts';
 import { fuse, type Layer, type MeshData, type Part } from './solid/fused.ts';
 import type { ManifoldLib } from './solid/manifold.ts';
+import { isRtl } from './text/bidi.ts';
 import { layoutItem } from './text/layout.ts';
 
 export type { MeshData, Part };
 
-export type WarningKind = 'missing' | 'loose' | 'thin' | 'gap' | 'same-height' | 'too-big';
+export type WarningKind = 'missing' | 'loose' | 'thin' | 'gap' | 'same-height' | 'covered' | 'too-big';
 
 export interface Warning {
   kind: WarningKind;
   /** An error blocks export. */
   level: 'error' | 'warn';
   itemId: string | null;
-  /** How many loose pieces, thin strokes or gaps. */
+  /** How many loose pieces, thin strokes or gaps. For 'covered', the percentage hidden. */
   count: number;
   /** The characters concerned, for 'missing'. */
   chars: string[];
@@ -30,6 +33,8 @@ export interface Warning {
 }
 
 export interface BuildResult {
+  /** The outline of each item that has one, before it is moved or turned. */
+  outlines: LayoutItem[];
   /** One part per colour. */
   parts: Part[];
   /** Everything merged. */
@@ -47,6 +52,7 @@ export interface BuildContext {
 }
 
 const NOTHING: BuildResult = {
+  outlines: [],
   parts: [],
   solid: null,
   size: { x: 0, y: 0, z: 0 },
@@ -72,6 +78,7 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
   const base = design.hold === 'backing' ? design.backing.thickness : 0;
 
   const shapes: Shape[] = [];
+  const outlines: LayoutItem[] = [];
   for (const item of design.items) {
     const text = await layoutItem(item, store);
     if (text.missing.length > 0) warnMissing(item, text.missing, warn);
@@ -94,6 +101,7 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
       warn({ kind: 'gap', itemId: item.id, count: regions(gaps).length, spots: place(gaps), z, fixes });
     }
     shapes.push({ item, paths: place(paths) });
+    outlines.push({ id: item.id, paths, height: item.height, rtl: isRtl(item.text, item.direction) });
   }
   if (shapes.length === 0) return { ...NOTHING, warnings };
 
@@ -115,6 +123,19 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
       });
     }
   });
+
+  const standing = shapes.map(({ item, paths }) => ({ paths, height: item.height }));
+  for (const cover of covered(standing).filter((c) => hidesTooMuch(c))) {
+    const best = suggestLayouts(outlines)[0];
+    warn({
+      kind: 'covered',
+      itemId: shapes[cover.index]!.item.id,
+      count: Math.round(100 * cover.share),
+      spots: cover.spots,
+      z: base + shapes.at(-1)!.item.height,
+      fixes: best ? [{ type: 'place', placements: best.placements }] : [],
+    });
+  }
 
   const footprint = union(shapes.flatMap((s) => s.paths));
   const layers: Layer[] = shapes.map(({ item, paths }) => ({
@@ -163,6 +184,7 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
 
   warnings.sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error'));
   return {
+    outlines,
     parts: fused.parts,
     solid: fused.solid,
     size: fused.size,

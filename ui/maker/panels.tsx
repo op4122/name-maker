@@ -78,7 +78,7 @@ export function ChecksPanel({ design, preview, state, onFix, onPoint }: {
         <ul className="warnings">
           {warnings.map((w, i) => {
             const item = design.items.find((x) => x.id === w.itemId);
-            const { title, detail } = warningText(w, fontById(item?.fontId ?? '')?.name ?? 'This font');
+            const { title, detail } = warningText(w, fontById(item?.fontId ?? '')?.name ?? 'This font', item?.text.trim().split('\n')[0]!.slice(0, 20) ?? '');
             return (
               <li key={`${w.kind}-${w.itemId}-${i}`} className={w.level} onPointerEnter={() => onPoint(i)} onPointerLeave={() => onPoint(null)}>
                 <strong>{title}</strong>

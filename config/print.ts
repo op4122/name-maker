@@ -19,6 +19,10 @@ export const PRINT = {
     minGap: 0.4,
     /** Overlapping items need at least this height difference to read apart. */
     minStep: 0.6,
+    /** A name warns when taller ones hide more than this part of it, */
+    maxCovered: 0.3,
+    /** or more than this part of any separate piece, such as a dot. */
+    maxPieceCovered: 0.5,
   },
   clearance: {
     /** Gap on EACH side of a joint. */
