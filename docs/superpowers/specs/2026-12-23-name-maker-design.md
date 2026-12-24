@@ -91,7 +91,7 @@ and can be copied into the config, because only the config reaches customers
 - The WhatsApp number is public once it is in the config.
 - The site shares browser storage with other `op4122.github.io` sites, so all
   saved data uses its own prefix.
-- Printer assumed: 256 mm bed, 0.4 mm nozzle, 0.2 mm layers. Not confirmed.
+- Printer: Bambu Lab X2D Combo (confirmed 2026-12-24). 256 mm bed, 0.4 mm nozzles, 0.2 mm layers. The second nozzle misses the leftmost 20.5 mm.
 
 ## Tests
 
