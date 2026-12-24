@@ -53,6 +53,27 @@ export interface BuildResult {
 export interface BuildContext {
   store: FontStore;
   manifold: ManifoldLib;
+  /** What the last build found out about each item. Moving one, or typing in another, does not change it. */
+  shapes?: Map<string, ItemShape>;
+}
+
+/** An item's outline around 0,0 and what is wrong with it. */
+interface ItemShape {
+  paths: Polygons;
+  missing: string[];
+  thin: Polygons;
+  /** How much thicker it must be to have no thin strokes. */
+  thickenBy: number | null;
+  gaps: Polygons;
+}
+
+async function shapeOf(item: TextItem, store: FontStore): Promise<ItemShape> {
+  const { minStroke, minGap } = PRINT.limits;
+  const text = await layoutItem(item, store);
+  let paths = offset(text.paths, item.thicken);
+  if (item.fillGaps) paths = closeGaps(paths, minGap);
+  const thin = thinSpots(paths, minStroke);
+  return { paths, missing: text.missing, thin, thickenBy: thin.length > 0 ? thickenNeeded(paths, minStroke) : null, gaps: narrowGaps(paths, minGap) };
 }
 
 const NOTHING: BuildResult = {
@@ -68,9 +89,9 @@ const NOTHING: BuildResult = {
 };
 
 /** Turns a design into solids, and lists everything that could go wrong in the print. */
-export async function buildDesign(design: Design, { store, manifold }: BuildContext): Promise<BuildResult> {
+export async function buildDesign(design: Design, { store, manifold, shapes: known = new Map() }: BuildContext): Promise<BuildResult> {
   design.fonts.forEach((f) => store.add(f));
-  const { minStroke, minGap, minStep } = PRINT.limits;
+  const { minStep } = PRINT.limits;
   const warnings: Warning[] = [];
   const warn = (w: Pick<Warning, 'kind'> & Partial<Warning>): void => {
     warnings.push({ level: 'warn', itemId: null, count: 0, chars: [], spots: [], z: 0, fixes: [], ...w });
@@ -79,23 +100,24 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
 
   const shapes: Shape[] = [];
   const outlines: LayoutItem[] = [];
+  const used = new Set<string>();
   for (const item of design.items) {
-    const text = await layoutItem(item, store);
-    if (text.missing.length > 0) warnMissing(item, text.missing, warn);
-    if (text.paths.length === 0) continue;
+    const { id: _id, x: _x, y: _y, rotation: _r, height: _h, color: _c, ...looks } = item;
+    const key = JSON.stringify(looks);
+    used.add(key);
+    const shape = known.get(key) ?? (await shapeOf(item, store));
+    known.set(key, shape);
+    const { paths, missing, thin, thickenBy, gaps } = shape;
+    if (missing.length > 0) warnMissing(item, missing, warn);
+    if (paths.length === 0) continue;
 
-    let paths = offset(text.paths, item.thicken);
-    if (item.fillGaps) paths = closeGaps(paths, minGap);
     const z = base + item.height;
     const place = (p: Polygons): Polygons => transform(p, item.x, item.y, item.rotation);
 
-    const thin = thinSpots(paths, minStroke);
     if (thin.length > 0) {
-      const by = thickenNeeded(paths, minStroke);
-      const fixes: Fix[] = by ? [{ type: 'thicken', itemId: item.id, by }] : [];
+      const fixes: Fix[] = thickenBy ? [{ type: 'thicken', itemId: item.id, by: thickenBy }] : [];
       warn({ kind: 'thin', itemId: item.id, count: regions(thin).length, spots: place(thin), z, fixes });
     }
-    const gaps = narrowGaps(paths, minGap);
     if (gaps.length > 0) {
       const fixes: Fix[] = [{ type: 'fill-gaps', itemId: item.id }];
       warn({ kind: 'gap', itemId: item.id, count: regions(gaps).length, spots: place(gaps), z, fixes });
@@ -103,6 +125,7 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
     shapes.push({ item, paths: place(paths) });
     outlines.push({ id: item.id, paths, height: item.height, rtl: isRtl(item.text, item.direction) });
   }
+  for (const key of known.keys()) if (!used.has(key)) known.delete(key);
   if (shapes.length === 0) return { ...NOTHING, warnings };
 
   // Lowest first: where items cross, the lower one keeps its body and the taller one rises from it.

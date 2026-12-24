@@ -96,12 +96,23 @@ export async function readStored(): Promise<Stored> {
   own.forEach((f) => known.add(f.id));
   return {
     draft: draft!.result ? (revive(draft!.result, own)[0] ?? null) : null,
-    saved: saved!.result.flatMap((s) => revive(s, own)).sort((a, b) => b.savedAt - a.savedAt),
+    saved: saved!.result.flatMap((s) => revive({ ...s, picture: unpack(s.picture) }, own)).sort((a, b) => b.savedAt - a.savedAt),
     fonts: own,
   };
 }
 
-export const saveDesign = (entry: SavedDesign): Promise<void> => write(DESIGNS, entry);
+/** Safari's private windows cannot store a Blob, so the picture goes in as plain bytes. */
+interface StoredPicture {
+  type: string;
+  bytes: ArrayBuffer;
+}
+const unpack = (p: Blob | StoredPicture | null): Blob | null => (p === null || p instanceof Blob ? p : new Blob([p.bytes], { type: p.type }));
+
+export async function saveDesign(entry: SavedDesign): Promise<void> {
+  const { picture } = entry;
+  const stored: StoredPicture | null = picture && { type: picture.type, bytes: await picture.arrayBuffer() };
+  await write(DESIGNS, { ...entry, picture: stored } as Doc);
+}
 export const deleteDesign = (id: string): Promise<void> => run('readwrite', (store) => store(DESIGNS).delete(id));
 
 /** Keeps the newest draft. While one is being written, only the latest waits behind it. */

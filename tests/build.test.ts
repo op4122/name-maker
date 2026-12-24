@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PRINT } from '../config/print.ts';
-import { buildDesign, type BuildResult, type MeshData } from '../core/build.ts';
+import { buildDesign, type BuildContext, type BuildResult, type MeshData } from '../core/build.ts';
 import { newDesign, newItem, type Design } from '../core/design.ts';
 import { applyFix } from '../core/fixes.ts';
 import { loadManifold, type ManifoldLib } from '../core/solid/manifold.ts';
@@ -107,6 +107,26 @@ describe('fused model rules', () => {
     const d = single('منصور');
     d.items.push({ ...newItem('b'), text: ' ' });
     expect((await build(d)).exportable).toBe(true);
+  });
+
+  it('gives the same model when it remembers the shapes of the last build', async () => {
+    const shapes: BuildContext['shapes'] = new Map();
+    const next = (d: Design): Promise<BuildResult> => buildDesign(d, { store, manifold: lib, shapes });
+    const first = pair();
+    await next(first);
+    expect(shapes.size).toBe(2);
+    const [a, b] = first.items as [Design['items'][0], Design['items'][0]];
+    // Moved, turned, recoloured and raised: the remembered shape still counts.
+    const moved = { ...first, items: [a, { ...b, x: b.x + 7, rotation: 20, color: '#C62F3B', height: b.height + 1 }] };
+    const kept = [...shapes.values()];
+    expect(await next(moved)).toEqual(await build(moved));
+    expect([...shapes.values()]).toEqual(kept);
+    // Anything that changes the letters does not use it.
+    for (const change of [{ text: 'Leen' }, { size: 30 }, { fontId: 'rakkas' }, { thicken: 0.4 }, { fillGaps: true }, { letterSpacing: 3 }]) {
+      const d = { ...first, items: [a, { ...b, ...change }] };
+      expect(await next(d)).toEqual(await build(d));
+      expect(shapes.size).toBe(2);
+    }
   });
 
   it('gives the same model every time', async () => {

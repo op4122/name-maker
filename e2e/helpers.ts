@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Download, type Locator, type Page } from '@playwright/test';
 
-export const model = (page: Page): Locator => page.getByRole('region', { name: '3D preview' });
+export const model = (page: Page): Locator => page.locator('.stage');
 
 /** Waits until the preview shows the newest design. */
 export async function ready(page: Page): Promise<void> {

@@ -13,6 +13,10 @@ const DICTIONARY = strToU8(
     '"backing":{"margin":3,"thickness":2.4,"color":"#F4EFE6"},"bridge":{"width":2,"heightRatio":0.5}}',
 );
 
+/** Far more than the longest texts need. Stops a crafted link from filling the memory. */
+const MAX_LINK = 100_000;
+const MAX_JSON = 1_000_000;
+
 /** Four bytes that change if any other byte does. */
 function checksum(bytes: Uint8Array): Uint8Array {
   let h = 0x811c9dc5;
@@ -44,10 +48,11 @@ export function hasDesignLink(hash: string): boolean {
 export function decodeLink(hash: string): Design {
   let json: string;
   try {
+    if (hash.length > MAX_LINK) throw new Error('too long');
     const bytes = fromBase64Url(hash.replace(/^#?d=/, ''));
     const packed = bytes.subarray(4);
     if (packed.length === 0 || checksum(packed).some((b, i) => b !== bytes[i])) throw new Error('checksum');
-    json = strFromU8(inflateSync(packed, { dictionary: DICTIONARY }));
+    json = strFromU8(inflateSync(packed, { dictionary: DICTIONARY, out: new Uint8Array(MAX_JSON) }));
   } catch {
     throw new DesignError('damaged');
   }

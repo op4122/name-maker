@@ -41,7 +41,9 @@ describe('design file', () => {
     expect(codeOf(() => parseDesign('{}'))).toBe('not-a-design');
     expect(codeOf(() => parseDesign('[1,2]'))).toBe('not-a-design');
     expect(codeOf(() => parseDesign('null'))).toBe('not-a-design');
-    expect(codeOf(() => parseDesign('hello'))).toBe('damaged');
+    expect(codeOf(() => parseDesign('hello'))).toBe('not-a-design');
+    expect(codeOf(() => parseDesign('PK\u0003\u0004'))).toBe('not-a-design');
+    expect(codeOf(() => parseDesign('{"app":"name-maker","ver'))).toBe('damaged');
     expect(codeOf(() => parseDesign(JSON.stringify({ ...newDesign(), version: 999 })))).toBe('newer-version');
   });
 
@@ -50,6 +52,7 @@ describe('design file', () => {
     expect(codeOf(() => decodeLink(link.slice(0, link.length / 2)))).toBe('damaged');
     expect(codeOf(() => decodeLink('d=!!!'))).toBe('damaged');
     expect(codeOf(() => decodeLink('d='))).toBe('damaged');
+    expect(codeOf(() => decodeLink(`d=${'A'.repeat(200_000)}`))).toBe('damaged');
   });
 
   it('pulls unusable values back into range instead of failing', () => {

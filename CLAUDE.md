@@ -21,6 +21,8 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 - Share links (`core/share.ts`) use a fixed dictionary. Never change it for the `d=` prefix, or every link already sent stops opening.
 - The maker's printer is a Bambu Lab X2D Combo: two nozzles, 256 × 256 mm bed. The second nozzle cannot reach the leftmost 20.5 mm, so the 3MF export keeps several colours clear of it when they fit. These numbers come from Bambu Studio's own X2D profile.
 - The browser keeps the draft, saved designs and uploaded fonts in IndexedDB (`ui/maker/library.ts`). Uploaded fonts are stored once there, but travel inside design files. A share link cannot carry them.
+- The maker screen has six steps (`ui/maker/Tabs.tsx`): name, product, font, colour, backing, download. A new setting goes into the step it belongs to. On a phone only the settings scroll: the model and the steps always stay on screen.
+- Every text on screen comes from `ui/words/en.ts` and `ui/words/ar.ts`, never from a component. The Arabic avoids assuming who is reading, and uses the right plural for each count. Things that are left or right on the model (`sideways`) keep their sides in Arabic; everything else turns around.
 - Every change on the maker screen goes through `edit` in `ui/maker/useMaker.ts`, so it can be undone.
 - Print settings live only in `config/print.ts`. Never put a secret there: the site is public.
 - Lengths are millimetres. X is right, Y is up, Z is off the bed. Clearance is the gap on each side.
@@ -39,5 +41,6 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 Samples: منصور ; أحلام ; منصور + أحلام together ; "Ahmed" ; a long Arabic sentence ; "Ahmed أحمد 2027" ; text with tashkeel (`tests/samples.ts`).
 
 - `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e` (it tests the built site).
+- The browser tests run in Chromium only. Safari's private windows cannot keep a Blob in IndexedDB, so pictures are stored as bytes. An Arabic keyboard types its own digits, so number fields read them (`ui/maker/number.ts`).
 - Slow solid checks have one file per font so that they run side by side.
 - Look at the pictures in `screenshots/` after changing text or geometry. Tests have missed wrong-looking letters before.

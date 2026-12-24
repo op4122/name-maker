@@ -1,5 +1,5 @@
 import manifoldWasm from 'manifold-3d/manifold.wasm?url';
-import { buildDesign, type BuildResult, type MeshData } from '../core/build.ts';
+import { buildDesign, type BuildContext, type BuildResult, type MeshData } from '../core/build.ts';
 import { fingerprint, type Design } from '../core/design.ts';
 import { toStl } from '../core/export/stl.ts';
 import { printSummary } from '../core/export/summary.ts';
@@ -25,6 +25,7 @@ const store = new FontStore(async (path) => {
 
 /** The last build is kept, so a download does not have to repeat it. */
 let last: { key: string; result: BuildResult } | null = null;
+const shapes: BuildContext['shapes'] = new Map();
 
 async function build(design: Design): Promise<BuildResult> {
   const key = fingerprint(design);
@@ -32,7 +33,7 @@ async function build(design: Design): Promise<BuildResult> {
     const manifold = await loadManifold(manifoldWasm).catch(() => {
       throw new NetworkError('manifold.wasm');
     });
-    last = { key, result: await buildDesign(design, { store, manifold }) };
+    last = { key, result: await buildDesign(design, { store, manifold, shapes }) };
   }
   return last.result;
 }

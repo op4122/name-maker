@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DesignError, fingerprint, keepUsedFonts, newDesign, newItem, parseDesign, type Design, type TextItem } from '../../core/design.ts';
+import { DesignError, MAX_FILE_BYTES, fingerprint, keepUsedFonts, newDesign, newItem, parseDesign, type Design, type TextItem } from '../../core/design.ts';
 import { MAX_FONT_BYTES, type UploadedFont } from '../../core/fonts/own.ts';
 import { follow } from '../../core/layout/follow.ts';
 import { retype, startProduct, type StartId } from '../../core/products/start.ts';
@@ -202,6 +202,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   const openFile = useCallback(
     async (file: File) => {
       try {
+        if (file.size > MAX_FILE_BYTES) throw new DesignError('not-a-design');
         replace(parseDesign(await file.text()));
       } catch (e) {
         const code = e instanceof DesignError ? e.code : 'damaged';

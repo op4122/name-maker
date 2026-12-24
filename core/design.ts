@@ -1,5 +1,5 @@
 import { fontById } from './fonts/catalog.ts';
-import { ownFontId, type UploadedFont } from './fonts/own.ts';
+import { MAX_FONT_BYTES, ownFontId, type UploadedFont } from './fonts/own.ts';
 
 export const DESIGN_VERSION = 4;
 
@@ -100,6 +100,8 @@ export const RANGE = {
 
 export const MAX_TEXT = 600;
 export const MAX_ITEMS = 20;
+/** No design file can be larger than this, even full of uploaded fonts. */
+export const MAX_FILE_BYTES = MAX_ITEMS * MAX_FONT_BYTES * 1.4;
 
 export function newItem(id: string): TextItem {
   return {
@@ -306,7 +308,8 @@ export function parseDesign(json: string): Design {
   try {
     value = JSON.parse(json);
   } catch {
-    throw new DesignError('damaged');
+    // Some other kind of file, or a design that lost its end on the way.
+    throw new DesignError(json.trimStart().startsWith('{') ? 'damaged' : 'not-a-design');
   }
   return readDesign(value);
 }

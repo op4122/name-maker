@@ -5,12 +5,8 @@ const longest = (paths: Polygons): number => {
   return b ? Math.max(b.maxX - b.minX, b.maxY - b.minY) : 0;
 };
 
-/**
- * Places where a stroke is narrower than `min`. A short pointed tip does not count:
- * it only prints slightly blunter. A thin neck, a thin line or a long thin tail does.
- */
-export function thinSpots(paths: Polygons, min: number): Polygons {
-  if (paths.length === 0) return [];
+/** Thin places of one connected piece. */
+function thinIn(paths: Polygons, min: number): Polygons {
   const r = min / 2 - 0.005;
   // What a round pen of the smallest width can reach.
   const reachable = offset(offset(paths, -r), r);
@@ -24,6 +20,15 @@ export function thinSpots(paths: Polygons, min: number): Polygons {
     .flat();
 }
 
+/**
+ * Places where a stroke is narrower than `min`. A short pointed tip does not count:
+ * it only prints slightly blunter. A thin neck, a thin line or a long thin tail does.
+ * Looking at one letter group at a time is many times faster for a long text.
+ */
+export function thinSpots(paths: Polygons, min: number): Polygons {
+  return regions(paths).flatMap((piece) => thinIn(piece, min));
+}
+
 /** Gaps narrower than `min`, which would close up in the print. */
 export function narrowGaps(paths: Polygons, min: number): Polygons {
   if (paths.length === 0) return [];
@@ -35,7 +40,15 @@ export function narrowGaps(paths: Polygons, min: number): Polygons {
 
 /** The least thickening, in 0.05 mm steps, that leaves no thin stroke. Null if none does. */
 export function thickenNeeded(paths: Polygons, min: number): number | null {
-  const enough = (steps: number): boolean => thinSpots(offset(paths, steps * 0.05), min).length === 0;
+  // The piece that was too thin last time is the likeliest to be too thin again, so it goes first.
+  let worst = 0;
+  const enough = (steps: number): boolean => {
+    const pieces = regions(offset(paths, steps * 0.05));
+    const order = [...pieces.slice(worst), ...pieces.slice(0, worst)];
+    const thin = order.findIndex((piece) => thinIn(piece, min).length > 0);
+    if (thin >= 0) worst = (thin + Math.min(worst, pieces.length)) % pieces.length;
+    return thin < 0;
+  };
   let high = Math.ceil(min / 2 / 0.05) + 2;
   if (enough(0)) return 0;
   if (!enough(high)) return null;

@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useWords } from '../words/language.tsx';
+import { readNumber, stepped } from './number.ts';
 
 interface NumberFieldProps {
   label: string;
@@ -22,8 +23,8 @@ export function NumberField({ label, value, min, max, step, unit, sideways, onCh
   const [draft, setDraft] = useState<{ text: string; value: number } | null>(null);
   const typed = draft?.value === value ? draft.text : null;
   const commit = (text: string): void => {
-    const n = Number(text);
-    if (text.trim() !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+    const n = readNumber(text);
+    if (n !== null) onChange(Math.min(max, Math.max(min, n)));
   };
   return (
     <div className="field number">
@@ -32,19 +33,30 @@ export function NumberField({ label, value, min, max, step, unit, sideways, onCh
       <span className="box">
         <input
           id={id}
-          type="number"
+          // A number field refuses the digits of an Arabic keyboard, so this one reads them itself.
+          type="text"
+          role="spinbutton"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value}
           dir="ltr"
-          inputMode="decimal"
-          min={min}
-          max={max}
-          step={step}
+          // The number pad of an iPhone has no minus.
+          inputMode={min < 0 ? 'text' : 'decimal'}
+          autoComplete="off"
           value={typed ?? value}
           onChange={(e) => {
             const text = e.target.value;
-            const n = Number(text);
-            const allowed = text.trim() !== '' && n >= min && n <= max;
+            const n = readNumber(text);
+            const allowed = n !== null && n >= min && n <= max;
             setDraft({ text, value: allowed ? n : value });
             if (allowed) commit(text);
+          }}
+          onKeyDown={(e) => {
+            const way = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+            if (way === 0) return;
+            e.preventDefault();
+            setDraft(null);
+            onChange(stepped(value, way * step, [min, max]));
           }}
           onBlur={(e) => {
             if (typed !== null) commit(e.target.value);

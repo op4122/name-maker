@@ -271,6 +271,10 @@ header svg,
   background: var(--red);
   color: #fff;
 }
+/* Its parts take their places in the page's own grid */
+main {
+  display: contents;
+}
 .panels {
   grid-area: panel;
   position: relative;
@@ -312,13 +316,15 @@ header svg,
 }
 .stage-note {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  inset: 50% auto auto 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 17px;
   text-align: center;
-  padding: 24px;
-  font-size: 18px;
-  color: #fff;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 .size {
@@ -522,14 +528,10 @@ input[type='range'] {
   background: none;
   font-size: 15px;
   color: var(--ink);
-  appearance: textfield;
 }
 [dir='rtl'] .box input {
   padding: 0 8px 0 4px;
   text-align: right;
-}
-.box input::-webkit-inner-spin-button {
-  display: none;
 }
 legend {
   padding: 0;
@@ -735,10 +737,12 @@ legend {
   text-align: start;
 }
 .design strong {
+  display: -webkit-box;
   overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .design small {
   color: var(--ink-quiet);
@@ -784,7 +788,8 @@ legend {
 }
 .warnings button {
   min-height: 36px;
-  margin: 8px 6px 0 0;
+  margin-block-start: 8px;
+  margin-inline-end: 6px;
 }
 .summary {
   display: grid;

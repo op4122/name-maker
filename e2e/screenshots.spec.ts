@@ -80,3 +80,23 @@ for (const [first, second] of NAMES) {
     await model(page).screenshot({ path: `screenshots/stage-3a/${second}-keychain-outline.png` });
   });
 }
+
+/** The screen itself, in both languages, on a desktop and a phone. */
+const SCREENS = { desktop: { width: 1360, height: 860 }, phone: { width: 412, height: 860 } };
+for (const locale of ['en', 'ar']) {
+  for (const [name, viewport] of Object.entries(SCREENS)) {
+    test(`pictures of the ${name} screen in ${locale}`, async ({ browser }) => {
+      const page = await (await browser.newContext({ locale, viewport, deviceScaleFactor: 2 })).newPage();
+      await page.goto('./');
+      await page.locator('#tab-product').click();
+      await page.locator('.products button').nth(1).click();
+      await nameBox(page).fill('Mansoor');
+      await ready(page);
+      for (const step of ['name', 'product', 'font', 'color', 'backing', 'download']) {
+        await page.locator(`#tab-${step}`).click();
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({ path: `screenshots/screen/${locale}-${name}-${step}.png` });
+      }
+    });
+  }
+}

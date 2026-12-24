@@ -128,82 +128,84 @@ export function Maker({ stored }: { stored: Stored | null }) {
         </div>
       )}
 
-      <PreviewPane
-        ref={pane}
-        preview={preview}
-        state={state}
-        highlighted={pointed}
-        items={design.items}
-        selectedId={item.id}
-        onSelect={maker.select}
-        onEdit={maker.editItem}
-        onProblems={() => setTab('download')}
-      >
-        <button type="button" className="icon" aria-label={w.header.undo} title={w.header.undo} disabled={!maker.undo} onClick={() => maker.undo?.()}><Arrow /></button>
-        <button type="button" className="icon" aria-label={w.header.redo} title={w.header.redo} disabled={!maker.redo} onClick={() => maker.redo?.()}><Arrow forward /></button>
-      </PreviewPane>
+      <main>
+        <PreviewPane
+          ref={pane}
+          preview={preview}
+          state={state}
+          highlighted={pointed}
+          items={design.items}
+          selectedId={item.id}
+          onSelect={maker.select}
+          onEdit={maker.editItem}
+          onProblems={() => setTab('download')}
+        >
+          <button type="button" className="icon" aria-label={w.header.undo} title={w.header.undo} disabled={!maker.undo} onClick={() => maker.undo?.()}><Arrow /></button>
+          <button type="button" className="icon" aria-label={w.header.redo} title={w.header.redo} disabled={!maker.redo} onClick={() => maker.redo?.()}><Arrow forward /></button>
+        </PreviewPane>
 
-      <Tabs chosen={tab} design={design} item={item} preview={preview} onChoose={setTab} />
+        <Tabs chosen={tab} design={design} item={item} preview={preview} onChoose={setTab} />
 
-      <div className="panels">
-        <TabPanel tab="name" chosen={tab}>
-          <NamePanel
-            ref={names}
-            follows={design.arrange}
-            item={item}
-            items={design.items}
-            preview={preview}
-            onSelect={maker.select}
-            onAdd={maker.add}
-            onRemove={maker.removeName}
-            onText={maker.editText}
-            onChange={(change) => maker.editItem(change)}
-            onPlace={({ id, placements }) => {
-              pane.current?.follow();
-              maker.edit((d) => applyFix(d, { type: 'place', layout: id, placements }));
-            }}
-          />
-        </TabPanel>
-        <TabPanel tab="product" chosen={tab}>
-          <ProductPicker
-            design={design}
-            built={preview?.items ?? []}
-            onStart={(id) => {
-              pane.current?.follow();
-              let typeInto: string | null = null;
-              // Shown before the focus moves, so phones open the keyboard for the new text.
-              flushSync(() => {
-                typeInto = maker.startAs(id);
-                if (typeInto) setTab('name');
-              });
-              if (typeInto) names.current?.focus();
-            }}
-          />
-          <ProductPanel design={design} onChange={maker.edit} />
-        </TabPanel>
-        <TabPanel tab="font" chosen={tab}>
-          <FontPanel item={item} items={design.items} own={maker.fonts} onSelect={maker.select} onChange={(change) => maker.editItem(change)} onFont={maker.pickFont} onUpload={(file) => void maker.uploadFont(file)} />
-        </TabPanel>
-        <TabPanel tab="color" chosen={tab}>
-          <ColorPanel design={design} preview={preview} onChange={maker.edit} onItem={maker.editItem} />
-        </TabPanel>
-        <TabPanel tab="backing" chosen={tab}>
-          <BackingPanel design={design} onChange={maker.edit} />
-        </TabPanel>
-        <TabPanel tab="download" chosen={tab}>
-          <DownloadPanel
-            design={design}
-            preview={preview}
-            state={state}
-            busy={saving}
-            onFix={maker.edit}
-            onPoint={setPointed}
-            onFile={(kind) => void download(kind)}
-            onPicture={() => void picture()}
-            onDesign={saveFile}
-          />
-        </TabPanel>
-      </div>
+        <div className="panels">
+          <TabPanel tab="name" chosen={tab}>
+            <NamePanel
+              ref={names}
+              follows={design.arrange}
+              item={item}
+              items={design.items}
+              preview={preview}
+              onSelect={maker.select}
+              onAdd={maker.add}
+              onRemove={maker.removeName}
+              onText={maker.editText}
+              onChange={(change) => maker.editItem(change)}
+              onPlace={({ id, placements }) => {
+                pane.current?.follow();
+                maker.edit((d) => applyFix(d, { type: 'place', layout: id, placements }));
+              }}
+            />
+          </TabPanel>
+          <TabPanel tab="product" chosen={tab}>
+            <ProductPicker
+              design={design}
+              built={preview?.items ?? []}
+              onStart={(id) => {
+                pane.current?.follow();
+                let typeInto: string | null = null;
+                // Shown before the focus moves, so phones open the keyboard for the new text.
+                flushSync(() => {
+                  typeInto = maker.startAs(id);
+                  if (typeInto) setTab('name');
+                });
+                if (typeInto) names.current?.focus();
+              }}
+            />
+            <ProductPanel design={design} onChange={maker.edit} />
+          </TabPanel>
+          <TabPanel tab="font" chosen={tab}>
+            <FontPanel item={item} items={design.items} own={maker.fonts} onSelect={maker.select} onChange={(change) => maker.editItem(change)} onFont={maker.pickFont} onUpload={(file) => void maker.uploadFont(file)} />
+          </TabPanel>
+          <TabPanel tab="color" chosen={tab}>
+            <ColorPanel design={design} preview={preview} onChange={maker.edit} onItem={maker.editItem} />
+          </TabPanel>
+          <TabPanel tab="backing" chosen={tab}>
+            <BackingPanel design={design} onChange={maker.edit} />
+          </TabPanel>
+          <TabPanel tab="download" chosen={tab}>
+            <DownloadPanel
+              design={design}
+              preview={preview}
+              state={state}
+              busy={saving}
+              onFix={maker.edit}
+              onPoint={setPointed}
+              onFile={(kind) => void download(kind)}
+              onPicture={() => void picture()}
+              onDesign={saveFile}
+            />
+          </TabPanel>
+        </div>
+      </main>
 
       {listOpen && (
         <DesignsDialog

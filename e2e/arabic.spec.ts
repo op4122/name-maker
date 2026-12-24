@@ -92,6 +92,22 @@ test('left and right on the model do not swap in Arabic', async ({ page }) => {
   expect(await frame()).toBeGreaterThan(at);
 });
 
+test('sizes can be typed with the digits of an Arabic keyboard', async ({ page }) => {
+  await start(page);
+  await page.getByRole('tab', { name: 'الخط' }).click();
+  const size = page.getByRole('spinbutton', { name: 'حجم الخط' });
+  await size.click();
+  await size.press('ControlOrMeta+a');
+  await size.pressSequentially('٢٥');
+  await size.blur();
+  await expect(size).toHaveValue('25');
+  await size.press('ArrowUp');
+  expect(Number(await size.inputValue())).toBeGreaterThan(25);
+  await size.fill('كبير');
+  await size.blur();
+  expect(Number(await size.inputValue())).toBeGreaterThan(25);
+});
+
 test('the language can be switched, and is remembered', async ({ page }) => {
   await start(page);
   await box(page).fill('سارة');

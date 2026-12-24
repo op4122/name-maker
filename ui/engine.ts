@@ -12,6 +12,9 @@ export class EngineError extends Error {
   }
 }
 
+/** A build this long gives way to a newer design, so a huge text never locks anyone out. In milliseconds. */
+const PATIENCE = 8000;
+
 /**
  * Talks to the geometry worker. While a build is running, only the newest design waits
  * behind it: the ones in between are skipped, so fast typing never piles up work.
@@ -24,6 +27,8 @@ export class Engine {
   private readonly sent = new Set<string>();
   private nextId = 1;
   private busy = false;
+  /** When the build that is running began. */
+  private since = 0;
   private newest: Design | null = null;
 
   /** Called with each finished build and the design it shows, which may no longer be the newest. */
@@ -33,6 +38,7 @@ export class Engine {
   show(design: Design): void {
     this.newest = design;
     if (!this.busy) void this.run();
+    else if (this.waiting.size === 1 && performance.now() - this.since > PATIENCE) this.drop('Took too long');
   }
 
   async file(kind: FileKind, design: Design, title: string): Promise<Uint8Array> {
@@ -49,7 +55,12 @@ export class Engine {
   }
 
   dispose(): void {
+    this.stop();
+  }
+
+  private stop(): void {
     this.worker?.terminate();
+    this.worker = null;
   }
 
   private start(): Worker {
@@ -60,7 +71,11 @@ export class Engine {
       this.waiting.delete(data.id);
       if (data.ok) job?.resolve(data);
       else if (data.reason === 'start') this.drop(data.message, job);
-      else job?.reject(new EngineError(data.reason, data.message));
+      else {
+        job?.reject(new EngineError(data.reason, data.message));
+        // The solid engine may be out of memory or half way through something. The next try gets a new one.
+        if (data.reason === 'internal' && this.waiting.size === 0) this.stop();
+      }
     });
     worker.addEventListener('error', (e) => this.drop(e.message || 'The 3D engine did not load'));
     return worker;
@@ -68,8 +83,7 @@ export class Engine {
 
   /** A worker that failed to load stays broken, so the next request starts a new one. */
   private drop(message: string, job?: { reject: (e: EngineError) => void }): void {
-    this.worker?.terminate();
-    this.worker = null;
+    this.stop();
     const error = new EngineError('network', message);
     job?.reject(error);
     for (const other of this.waiting.values()) other.reject(error);
@@ -81,6 +95,7 @@ export class Engine {
     while (this.newest) {
       const design = this.newest;
       this.newest = null;
+      this.since = performance.now();
       try {
         const answer = await this.ask({ type: 'build', design });
         if (answer.type === 'build') this.onPreview(answer.preview, design);
