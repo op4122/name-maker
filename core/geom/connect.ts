@@ -36,13 +36,20 @@ function nearestOnEdges(p: Point, shape: Polygons, best: number): { point: Point
   return found;
 }
 
+interface Shape {
+  paths: Polygons;
+  box: Bounds;
+}
+
 /** The shortest link between two shapes that do not overlap. One end is always a corner point. */
-function shortestLink(a: Polygons, b: Polygons, limit: number): Link | null {
-  let best: Link | null = null;
-  const tryFrom = (from: Polygons, to: Polygons, swap: boolean): void => {
-    for (const path of from) {
+function shortestLink(a: Shape, b: Shape): Link {
+  let best: Link = { a: { x: 0, y: 0 }, b: { x: 0, y: 0 }, distance: Infinity };
+  const tryFrom = (from: Shape, to: Shape, swap: boolean): void => {
+    for (const path of from.paths) {
       for (const p of path) {
-        const hit = nearestOnEdges(p, to, best?.distance ?? limit);
+        // A corner that is too far from the whole box cannot be closer to an edge inside it.
+        if (boxDistance({ minX: p.x, maxX: p.x, minY: p.y, maxY: p.y }, to.box) >= best.distance) continue;
+        const hit = nearestOnEdges(p, to.paths, best.distance);
         if (hit) best = swap ? { a: hit.point, b: p, distance: hit.distance } : { a: p, b: hit.point, distance: hit.distance };
       }
     }
@@ -87,38 +94,46 @@ function bar({ a, b, distance }: Link, width: number): Point[] {
 }
 
 /**
- * Finds the shortest set of bars that turns separate pieces into one: always linking the
- * nearest piece not yet reached, so a dot ends up tied to its own letter.
+ * Finds the shortest set of bars that turns separate pieces into one, always adding the
+ * shortest link that joins two groups, so a dot ends up tied to its own letter.
  * Each bar is returned on its own.
  */
 export function bridge(paths: Polygons, width: number): { bridges: Polygons[]; count: number } {
-  const pieces = regions(paths);
-  if (pieces.length < 2) return { bridges: [], count: 0 };
-  const shapes = pieces.map((p) => simplifyPathsD(p, SEARCH_DETAIL, true));
-  const boxes = shapes.map((s) => boundsOf(s)!);
+  const shapes = regions(paths).map((r): Shape => {
+    const simple = simplifyPathsD(r, SEARCH_DETAIL, true);
+    return { paths: simple, box: boundsOf(simple)! };
+  });
 
-  const nearest: (Link | null)[] = shapes.map(() => null);
-  const from = shapes.map(() => 0);
-  const waiting = new Set(shapes.keys());
+  // Boxes are never further apart than the shapes in them, so their distance is a quick lower
+  // bound. The exact distance is only worked out for pairs that could be the next shortest link.
+  const pairs: { i: number; j: number; atLeast: number }[] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    for (let j = i + 1; j < shapes.length; j++) pairs.push({ i, j, atLeast: boxDistance(shapes[i]!.box, shapes[j]!.box) });
+  }
+  pairs.sort((p, q) => p.atLeast - q.atLeast);
+
+  const group = shapes.map((_, i) => i);
+  const measured: { i: number; j: number; link: Link }[] = [];
   const bars: Point[][] = [];
-  let latest = 0;
-  waiting.delete(0);
-  while (waiting.size > 0) {
-    let next = -1;
-    for (const i of waiting) {
-      const known = nearest[i]?.distance ?? Infinity;
-      if (boxDistance(boxes[latest]!, boxes[i]!) < known) {
-        const link = shortestLink(shapes[latest]!, shapes[i]!, known);
-        if (link) {
-          nearest[i] = link;
-          from[i] = latest;
-        }
-      }
-      if (next < 0 || nearest[i]!.distance < nearest[next]!.distance) next = i;
+  let next = 0;
+  while (bars.length < shapes.length - 1) {
+    const shortest = measured[measured.length - 1];
+    const pair = pairs[next];
+    if (pair && pair.atLeast < (shortest?.link.distance ?? Infinity)) {
+      next++;
+      if (group[pair.i] === group[pair.j]) continue;
+      const link = shortestLink(shapes[pair.i]!, shapes[pair.j]!);
+      // Kept sorted with the shortest last.
+      let at = measured.length;
+      while (at > 0 && measured[at - 1]!.link.distance < link.distance) at--;
+      measured.splice(at, 0, { i: pair.i, j: pair.j, link });
+      continue;
     }
-    bars.push(bar(centred(nearest[next]!, shapes[from[next]!]!, shapes[next]!), width));
-    waiting.delete(next);
-    latest = next;
+    const { i, j, link } = measured.pop()!;
+    if (group[i] === group[j]) continue;
+    bars.push(bar(centred(link, shapes[i]!.paths, shapes[j]!.paths), width));
+    const [keep, merge] = [group[i]!, group[j]!];
+    for (let k = 0; k < group.length; k++) if (group[k] === merge) group[k] = keep;
   }
   return { bridges: bars.map((b) => [b]), count: bars.length };
 }

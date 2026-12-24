@@ -127,13 +127,18 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
     layers.unshift({ name: 'Backing', color: design.backing.color, paths: backing(footprint, design.backing.margin), top: base });
   } else if (design.hold === 'bridges') {
     const top = shapes[0]!.item.height * design.bridge.heightRatio;
+    const barsOf = new Map<Shape, Polygons>();
     for (const bar of bridge(footprint, design.bridge.width).bridges) {
       // A bridge takes the colour of the item it holds on to most.
-      const owner = shapes
-        .map((s) => ({ s, area: areaOf(intersect(bar, s.paths)) }))
-        .reduce((best, next) => (next.area > best.area ? next : best)).s;
-      layers.push({ name: label(owner.item), color: owner.item.color, paths: bar, top });
+      const owner =
+        shapes.length === 1
+          ? shapes[0]!
+          : shapes
+              .map((s) => ({ s, area: areaOf(intersect(bar, s.paths)) }))
+              .reduce((best, next) => (next.area > best.area ? next : best)).s;
+      barsOf.set(owner, [...(barsOf.get(owner) ?? []), ...bar]);
     }
+    for (const [{ item }, bars] of barsOf) layers.push({ name: label(item), color: item.color, paths: union(bars), top });
   }
 
   const fused = fuse(manifold, layers);

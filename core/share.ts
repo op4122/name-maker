@@ -1,7 +1,10 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import { DesignError, parseDesign, type Design } from './design.ts';
 
-/** Text that most designs contain. Priming the compressor with it halves the link. */
+/**
+ * Text that most designs contain. Priming the compressor with it halves the link.
+ * Never change it for the `d=` prefix: every link already sent would stop opening.
+ */
 const DICTIONARY = strToU8(
   '{"app":"name-maker","version":1,"name":"","mode":"fused","items":[{"id":"t1","text":"","fontId":"cairo",' +
     '"fallbackFontId":null,"size":40,"color":"#1F4E5F","x":0,"y":0,"rotation":0,"height":4,"letterSpacing":0,' +

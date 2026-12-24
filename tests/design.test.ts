@@ -68,3 +68,11 @@ describe('design file', () => {
     expect(new Set(d.items.map((i) => i.id)).size).toBe(2);
   });
 });
+
+describe('links already sent', () => {
+  it('still open, exactly as they were made', () => {
+    const read = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+    // Never regenerate link-v1.txt. If this fails, links that people already have stopped working.
+    expect(decodeLink(read('link-v1.txt').trim())).toEqual(parseDesign(read('design-v1.json')));
+  });
+});
