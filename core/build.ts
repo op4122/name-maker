@@ -82,7 +82,7 @@ async function shapeOf(item: TextItem, store: FontStore): Promise<ItemShape> {
   let paths = offset(text.paths, item.thicken);
   if (item.fillGaps) paths = closeGaps(paths, minGap);
   const thin = thinSpots(paths, minStroke);
-  return { paths, letters: text.letters, missing: text.missing, thin, thickenBy: thin.length > 0 ? thickenNeeded(paths, minStroke) : null, gaps: narrowGaps(paths, minGap) };
+  return { paths, letters: text.letters, missing: text.missing, thin, thickenBy: thin.length > 0 ? thickenNeeded(paths, minStroke) : null, gaps: narrowGaps(paths, minGap, item.size) };
 }
 
 const NOTHING: BuildResult = {
@@ -182,7 +182,7 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
     });
   }
 
-  const { layers, ring, foot, tips, feet, feetDepth, adrift, overhang } = assemble(design, tiers);
+  const { layers, ring, foot, tips, feet, feetDepth, adrift, severed, overhang } = assemble(design, tiers);
   if (tips) warn({ kind: 'tips', count: Math.round(tips.angle), fixes: tips.fixes.map((f) => ({ type: 'foot', ...f })) });
 
   const fused = fuse(manifold, layers);
@@ -197,7 +197,7 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
       count: fused.pieces,
       spots: adrift.length > 0 ? adrift.flatMap((a) => a.shapes.flatMap((s) => s.paths)) : loose.slice(1).flat(),
       z: highest,
-      fixes: closer.length > 0 ? closer : (['backing', 'bridges'] as const).filter((h) => h !== design.hold).map((hold) => ({ type: 'hold', hold })),
+      fixes: closer.length > 0 ? closer : severed ? severed.map((f) => ({ type: 'foot', ...f })) : (['backing', 'bridges'] as const).filter((h) => h !== design.hold).map((hold) => ({ type: 'hold', hold })),
     });
   }
 

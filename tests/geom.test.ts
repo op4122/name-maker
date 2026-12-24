@@ -115,6 +115,26 @@ describe('thin strokes and narrow gaps', () => {
     expect(narrowGaps([...box(0, 0, 3, 20), ...transform(box(0, 0, 3, 20), 3.6, 0)], 0.4)).toEqual([]);
   });
 
+  it('ignores the end of a notch in a large letter, but not a deep one, a hole or a gap between letters', async () => {
+    // A block with a wedge cut out of it from above: 6 mm deep and 1.4 mm wide at the top.
+    const notched: Polygons = [[{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 10.7, y: 20 }, { x: 10, y: 14 }, { x: 9.3, y: 20 }, { x: 0, y: 20 }]];
+    expect(narrowGaps(notched, 0.4, 40)).toEqual([]);
+    expect(narrowGaps(notched, 0.4, 10)).toHaveLength(1);
+    const slot = subtract(box(0, 0, 20, 20), box(10, 10, 0.3, 10));
+    expect(narrowGaps(slot, 0.4, 40)).toHaveLength(1);
+    const hole = subtract(box(0, 0, 20, 20), box(10, 10, 0.3, 2));
+    expect(narrowGaps(hole, 0.4, 40)).toHaveLength(1);
+    const between = [...box(0, 0, 3, 2), ...box(3.2, 0, 3, 2)];
+    expect(narrowGaps(between, 0.4, 40)).toHaveLength(1);
+  });
+
+  it('finds nothing to report in ordinary names in the script fonts of a two-language stand', async () => {
+    for (const [text, fontId, size] of [['Layla', 'pacifico', 38], ['Mohammed', 'pacifico', 38], ['Fatima', 'pacifico', 76], ['سارة', 'arefruqaa', 38]] as const) {
+      const { paths } = await layoutItem({ ...newItem('a'), text, fontId, size }, store);
+      expect(narrowGaps(paths, 0.4, size), text).toEqual([]);
+    }
+  });
+
   it('finds real trouble only in thin fonts', async () => {
     expect(thinSpots(await textPaths('منصور', 'cairo'), 0.8)).toEqual([]);
     const thin = (await layoutItem({ ...newItem('a'), text: 'Ahmed', fontId: 'greatvibes', size: 20 }, store)).paths;

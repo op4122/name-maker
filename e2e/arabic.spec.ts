@@ -5,7 +5,7 @@ test.use({ locale: 'ar-OM' });
 
 const stage = (page: Page) => page.locator('.stage');
 const start = async (page: Page): Promise<void> => {
-  await page.goto('./');
+  await page.goto('./#make');
   await expect(stage(page)).toHaveAttribute('data-state', 'ready');
 };
 const TABS = ['الاسم', 'المنتج', 'الخط', 'الألوان', 'الخلفية', 'التنزيل'];

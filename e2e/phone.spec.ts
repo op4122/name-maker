@@ -95,3 +95,21 @@ test('a stand shows standing, and asks for the other name', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Standing' })).toBeVisible();
   await page.screenshot({ path: 'screenshots/stage-3a/phone-two-names.png' });
 });
+
+for (const [width, height] of [[320, 568], [412, 860], [844, 390], [820, 1180]] as const) {
+  test(`the home page fits a screen of ${width} by ${height}, and the mark leads back to it`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('./');
+    await page.getByLabel('Try a name').fill('Abdulrahman Al-Abdulrahman');
+    await expect(page.locator('.printed.shown')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Design it' }).click();
+    await ready(page);
+    const mark = page.getByRole('link', { name: 'Name Maker, home page' });
+    await expect(mark).toBeInViewport({ ratio: 1 });
+    const size = (await mark.boundingBox())!;
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(32);
+    await mark.click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+  });
+}

@@ -12,6 +12,7 @@ import { lowerEdge, tipAngle } from '../core/products/stand.ts';
 import { retype, startOf, startProduct, type StartId } from '../core/products/start.ts';
 import { loadManifold, type ManifoldLib } from '../core/solid/manifold.ts';
 import { massOf } from '../core/solid/mass.ts';
+import { piecesOf } from '../core/solid/pieces.ts';
 import { store } from './helpers.ts';
 import { as, measure } from './product-samples.ts';
 import { pair, single } from './samples.ts';
@@ -26,6 +27,19 @@ const box = (x: number, y: number, w: number, h: number): Polygons => [
   [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }],
 ];
 const keepsWhole = (r: BuildResult): void => expectSound(lib, r);
+
+describe('counting pieces', () => {
+  it('joins layers that share an area at some height, and nothing else', () => {
+    const low = { name: 'a', color: '#000000', paths: box(0, 0, 10, 10), top: 2 };
+    const on = (x: number, bottom: number) => ({ ...low, paths: box(x, 0, 10, 10), bottom, top: bottom + 2 });
+    expect(piecesOf([low])).toBe(1);
+    expect(piecesOf([low, on(5, 2)])).toBe(1);
+    expect(piecesOf([low, on(5, 3)])).toBe(2);
+    expect(piecesOf([low, on(10, 2)])).toBe(2);
+    expect(piecesOf([low, on(20, 0)])).toBe(2);
+    expect(piecesOf([low, on(20, 0), { ...low, paths: box(8, 0, 14, 10), bottom: 2, top: 4 }])).toBe(1);
+  });
+});
 
 describe('centre of mass', () => {
   it('counts overlapping layers once', () => {
@@ -243,6 +257,31 @@ describe('small feet', () => {
       expect(w.fixes.map((f) => f.type === 'foot' && f.style), text).toEqual(['feet', 'plate']);
       for (const f of w.fixes) expect((await build(applyFix(d, f))).warnings.map((x) => x.kind), text).not.toContain('tips');
     }
+  });
+
+  it('are offered when a flat edge would cut a letter in two', async () => {
+    // The lowest name hangs in front of the others without a backing, and its last letter ends in two thin feet.
+    const d: Design = {
+      ...newDesign(),
+      backing: { ...newDesign().backing, margin: 1.8, thickness: 3 },
+      items: [
+        { ...newItem('t1'), text: 'زينب', fontId: 'marhey', size: 76, height: 5.3, y: 17.13 },
+        { ...newItem('t2'), text: 'J.J.', fontId: 'righteous', size: 38, height: 8.5, x: 17.82, y: -16.19, rotation: -28.9 },
+        { ...newItem('t3'), text: 'X Æ', fontId: 'playfairdisplay', size: 40, height: 6.9, start: 1.8, y: -40.03, backed: false },
+      ],
+      product: { ...newDesign().product, kind: 'stand', foot: { style: 'flat', depth: 60.2, thickness: 4, under: [] } },
+    };
+    let made = d;
+    let kinds: string[] = [];
+    for (let step = 0; step < 4; step++) {
+      const { warnings } = await build(made);
+      kinds = warnings.map((w) => w.kind);
+      const loose = warnings.find((w) => w.kind === 'loose');
+      if (!loose) break;
+      made = applyFix(made, loose.fixes[0]!);
+    }
+    expect(kinds).not.toContain('loose');
+    keepsWhole(await build(made));
   });
 
   it('go back to automatic when their name is retyped, but not when another one is', () => {

@@ -1,7 +1,7 @@
 import { PRINT } from '../../config/print.ts';
 import type { DesignErrorCode, LayoutId } from '../../core/design.ts';
 import type { Fix } from '../../core/fixes.ts';
-import { fontById, type FontStyle } from '../../core/fonts/catalog.ts';
+import { fontById, FONTS, type FontStyle } from '../../core/fonts/catalog.ts';
 import { MAX_FONT_BYTES } from '../../core/fonts/own.ts';
 import type { UploadErrorCode } from '../../core/fonts/upload.ts';
 import type { StartId } from '../../core/products/start.ts';
@@ -23,6 +23,26 @@ export const en = {
   mm: 'mm',
   dismiss: 'Dismiss',
   close: 'Close',
+  toHome: 'Name Maker, home page',
+
+  home: {
+    title: 'Name Maker: names to print in 3D',
+    headline: 'From a name to something you can hold',
+    intro: 'Type a name in Arabic or English, choose what it becomes, and download a file for your 3D printer.',
+    sample: 'Layla',
+    tryIt: 'Try a name',
+    start: 'Design it',
+    goOn: 'Continue with',
+    products: 'One name, many products',
+    productsHint: 'Pick one to start with it. You can change it at any time.',
+    how: 'How it works',
+    steps: [
+      { title: 'Type the name', text: 'One name or several, in Arabic, English or both.' },
+      { title: 'Make it yours', text: `Choose the product, colours, size and one of ${FONTS.length} fonts. Every change shows in 3D.` },
+      { title: 'Download and print', text: 'The 3MF opens in Bambu Studio with its colours in place. Other programs can use the STL.' },
+    ],
+    private: 'There is no account, and nothing you type or make leaves this browser unless you send it.',
+  },
 
   header: {
     designName: 'Design name',
@@ -272,6 +292,7 @@ export const en = {
     linkCopied: 'Link copied. Anyone who opens it sees this design.',
     linkInBar: 'The link is in the address bar, ready to copy.',
     offline: 'Part of Name Maker could not be loaded. Check your connection, or reload the page.',
+    crashed: 'Something went wrong here. Loading the page again usually helps, and saved designs are kept.',
     notBuilt: 'This design could not be built. Change the text or font, or try again.',
     tryAgain: 'Try again',
     noFile: 'The file could not be made.',

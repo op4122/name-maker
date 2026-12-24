@@ -83,7 +83,14 @@ function revive<T extends Doc>(entry: T, fonts: UploadedFont[]): T[] {
   }
 }
 
-export async function readStored(): Promise<Stored> {
+/** What the browser kept. Null if it keeps nothing. */
+export const loadStored = (): Promise<Stored | null> =>
+  readStored().catch((e: unknown) => {
+    console.error(e);
+    return null;
+  });
+
+async function readStored(): Promise<Stored> {
   let draft: IDBRequest<Doc | undefined>;
   let saved: IDBRequest<SavedDesign[]>;
   let fonts: IDBRequest<UploadedFont[]>;

@@ -47,7 +47,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
-    document.title = WORDS[language].app;
   }, [language]);
   return <Context value={{ language, words: WORDS[language], locale: LOCALE[language], speak }}>{children}</Context>;
 }

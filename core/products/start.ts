@@ -19,7 +19,7 @@ const tidy = (n: number): number => Math.round(n * 100) / 100;
 export const initialOf = (text: string): string => (text.trim().match(/^\P{M}\p{M}*/u)?.[0] ?? '').toUpperCase();
 
 /** Resizes everything together, so the largest text gets the wanted font size. */
-function resized(items: TextItem[], largest: number): TextItem[] {
+export function resized(items: TextItem[], largest: number): TextItem[] {
   const by = largest / Math.max(...items.map((i) => i.size));
   return items.map((i) => ({ ...i, size: Math.max(RANGE.size[0], tidy(i.size * by)), x: tidy(i.x * by), y: tidy(i.y * by), letterSpacing: tidy(i.letterSpacing * by) }));
 }

@@ -1,0 +1,334 @@
+.home {
+  --plate: #55607a;
+  --side: max(20px, calc((100vw - 1160px) / 2));
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--paper);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.home main {
+  flex: 1;
+}
+.home .bar {
+  padding-inline: var(--side);
+}
+/* The mark and the words line up with the text below them */
+.home .site {
+  margin-inline-start: -7px;
+}
+.tongue {
+  margin-inline: auto -14px;
+}
+.home h2 {
+  font-size: clamp(24px, 3.2vw, 34px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* The name stands on the plate it was printed on, which runs across the page */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  column-gap: 40px;
+  min-height: min(640px, calc(100dvh - 56px));
+  padding: 40px var(--side) 0;
+  background: linear-gradient(var(--sky) calc(100% - 116px), var(--plate) 0);
+}
+.hero-words {
+  grid-area: 2 / 1;
+}
+.hero h1 {
+  max-width: 13em;
+  font-size: clamp(32px, 4.6vw, 58px);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+[dir='rtl'] .hero h1 {
+  font-size: clamp(32px, 4vw, 48px);
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+.hero-words p {
+  max-width: 34em;
+  margin-block: 16px 28px;
+}
+.hero-form {
+  grid-area: 3 / 1;
+  align-self: start;
+  padding-block-end: 148px;
+}
+.hero-form label {
+  display: block;
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+.hero-form > div {
+  display: flex;
+  gap: 8px;
+  max-width: 460px;
+}
+.hero-form input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  padding: 0 16px;
+  border: 2px solid var(--indigo);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 22px;
+}
+.hero-form input::placeholder {
+  color: #7d86a8;
+}
+.hero-form .primary {
+  min-height: 56px;
+  padding: 0 22px;
+  border-color: var(--saffron);
+  border-radius: 10px;
+  background: var(--saffron);
+  color: var(--ink);
+}
+.hero-form .primary:hover {
+  border-color: #ffbe2e;
+  background: #ffbe2e;
+}
+.going {
+  max-width: 460px;
+  margin-block-start: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.going bdi {
+  font-weight: 600;
+}
+
+.printed {
+  grid-area: 1 / 2 / -1;
+  align-self: end;
+  display: block;
+  width: 100%;
+  margin-block-end: 14px;
+  overflow: visible;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.printed .ground {
+  fill: rgb(20 26 48 / 0.42);
+}
+.printed .foot-top {
+  fill: #e6dfd1;
+}
+.printed .foot-front {
+  fill: #f4efe6;
+}
+.printed .foot-side,
+.printed .plate {
+  fill: #c9c0ae;
+  stroke: #c9c0ae;
+}
+.printed .plate.face {
+  fill: #f4efe6;
+  stroke: #f4efe6;
+}
+.printed .letter {
+  fill: #123340;
+}
+.printed .letter.face {
+  fill: #1f4e5f;
+}
+/* Printed from its back to its front, one layer at a time. Only the first time it appears */
+@media (prefers-reduced-motion: no-preference) {
+  .printed.shown use {
+    animation: laid 1ms both;
+  }
+  @keyframes laid {
+    from {
+      visibility: hidden;
+    }
+  }
+}
+
+.mine,
+.wares,
+.how {
+  padding: 64px var(--side);
+}
+.mine ul,
+.wares ul,
+.how ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mine {
+  padding-block-end: 0;
+}
+.mine ul {
+  display: flex;
+  gap: 12px;
+  margin-block-start: 18px;
+  /* Room for the ring around a button that has the focus */
+  margin-inline: -4px;
+  padding: 4px 4px 14px;
+  overflow-x: auto;
+}
+.mine li {
+  flex: 0 0 176px;
+}
+.mine button {
+  display: grid;
+  width: 100%;
+  padding: 8px 8px 10px;
+  text-align: start;
+}
+.mine button > span:last-child {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Every product stands on the same shelf */
+.wares p {
+  margin-block: 6px 28px;
+  color: var(--ink-quiet);
+}
+.wares ul {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.wares button {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.wares img {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0 10px;
+}
+.wares button > span {
+  padding: 12px 6px 14px;
+  border-block-start: 12px solid var(--plate);
+  font-weight: 600;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 5px;
+}
+.wares button:hover > span {
+  text-decoration-color: currentcolor;
+}
+
+.how {
+  background: var(--sky);
+}
+.how ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  margin-block-start: 26px;
+  counter-reset: step;
+}
+.how li {
+  counter-increment: step;
+}
+.how li::before {
+  content: counter(step);
+  display: block;
+  color: var(--indigo);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.how h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.home footer {
+  padding: 24px var(--side) calc(24px + env(safe-area-inset-bottom));
+  background: var(--indigo);
+  color: #fff;
+  font-size: 15px;
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    min-height: 0;
+    padding-block-start: 26px;
+    /* The plate begins under the name and carries the field below it */
+    background: var(--sky);
+  }
+  .hero-words,
+  .hero-form,
+  .printed {
+    grid-area: auto;
+  }
+  .hero-words p {
+    margin-block: 10px 14px;
+  }
+  .printed {
+    max-width: 460px;
+    margin: 0 auto -34px;
+  }
+  .hero-form {
+    margin-inline: calc(-1 * var(--side));
+    padding: 48px var(--side) 26px;
+    background: var(--plate);
+    color: #fff;
+  }
+  .hero-form > div,
+  .going {
+    max-width: none;
+  }
+  .hero-form input,
+  .going {
+    color: var(--ink);
+  }
+  .hero-form input {
+    border-color: #fff;
+  }
+  .mine,
+  .wares,
+  .how {
+    padding-block: 44px;
+  }
+  .how ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .how li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .how li::before {
+    grid-row: span 2;
+    font-size: 32px;
+  }
+}
+@media (max-width: 640px) {
+  .wares ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+  .wares li:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .wares li:last-child:nth-child(odd) img {
+    width: 60%;
+    margin-inline: auto;
+  }
+}

@@ -87,7 +87,7 @@ for (const locale of ['en', 'ar']) {
   for (const [name, viewport] of Object.entries(SCREENS)) {
     test(`pictures of the ${name} screen in ${locale}`, async ({ browser }) => {
       const page = await (await browser.newContext({ locale, viewport, deviceScaleFactor: 2 })).newPage();
-      await page.goto('./');
+      await page.goto('./#make');
       await page.locator('#tab-product').click();
       await page.locator('.products button').nth(1).click();
       await nameBox(page).fill('Mansoor');
@@ -97,6 +97,19 @@ for (const locale of ['en', 'ar']) {
         await page.waitForLoadState('networkidle');
         await page.screenshot({ path: `screenshots/screen/${locale}-${name}-${step}.png` });
       }
+    });
+  }
+}
+
+for (const locale of ['en', 'ar']) {
+  for (const [name, viewport] of Object.entries(SCREENS)) {
+    test(`pictures of the ${name} home page in ${locale}`, async ({ browser }) => {
+      const page = await (await browser.newContext({ locale, viewport, deviceScaleFactor: 2, reducedMotion: 'reduce' })).newPage();
+      await page.goto('./');
+      await page.locator('.printed.shown').waitFor();
+      await page.locator('footer').scrollIntoViewIfNeeded();
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: `screenshots/home/${locale}-${name}.png`, fullPage: true });
     });
   }
 }

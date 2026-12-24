@@ -4,6 +4,7 @@ import { backing, bridge } from '../geom/connect.ts';
 import { areaOf, boundsOf, intersect, offset, subtract, union, type Polygons } from '../geom/poly.ts';
 import type { Layer } from '../solid/fused.ts';
 import { massOf } from '../solid/mass.ts';
+import { piecesOf } from '../solid/pieces.ts';
 import { chooseRests, NEAR, restingPlaces, type Rest } from './feet.ts';
 import { addRing } from './ring.ts';
 import { feetDepth } from './start.ts';
@@ -60,6 +61,8 @@ export interface Assembly {
   feetDepth: number | null;
   /** Texts that touch nothing behind them, and where they would have to begin to do so. */
   adrift: { shapes: Shape[]; start: number }[];
+  /** Set when cutting the lower edge flat takes a letter apart: what to stand it on instead. */
+  severed: Tips['fixes'] | null;
   /** True if something begins in the air, so it can only be printed on supports. */
   overhang: boolean;
 }
@@ -124,9 +127,9 @@ function tier(design: Design, bottom: number, shapes: Shape[], rest: Polygons): 
   return { bottom, shapes, layers: plated ? [carrier, ...layers] : [...layers, carrier], body, carrier, plated };
 }
 
-function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'ring' | 'foot' | 'tips' | 'feet' | 'feetDepth'> {
+function finished(design: Design, tiers: Tier[]): Omit<Assembly, 'adrift' | 'overhang'> {
   const layers = tiers.flatMap((t) => t.layers);
-  const none = { ring: null, foot: null, tips: null, feet: null, feetDepth: null };
+  const none = { ring: null, foot: null, tips: null, feet: null, feetDepth: null, severed: null };
   switch (design.product.kind) {
     case 'plain':
       return { ...none, layers };
@@ -190,8 +193,8 @@ function hangs(layers: Layer[]): boolean {
   });
 }
 
-/** Nothing under this cut remains on a flat edge. */
-const TRIM = 1;
+/** How much a flat edge cuts off. A shallower cut is for thin strokes, which a deeper one would cut through. */
+const TRIMS = [1, 0.6, 0.3];
 /** How far a foot reaches into the body, so that they print as one. */
 const SINK = 0.5;
 /** Degrees more than the limit to keep free to the left and right. */
@@ -202,7 +205,7 @@ const APART = 5;
 /** The narrowest leg down to it. One longer than `short` shows, so it stays between `long` and `max` wide. */
 const LEG = { min: 3, max: 8, short: 3, long: 5 };
 
-type Standing = Pick<Assembly, 'layers' | 'foot' | 'tips' | 'feet'>;
+type Standing = Pick<Assembly, 'layers' | 'foot' | 'tips' | 'feet' | 'severed'>;
 
 /** What it would take to stand this way: the depth that was asked for if that holds, else what does. */
 function trying(design: Design, tiers: Tier[], style: FootStyle, depth: number): Tips['fixes'] {
@@ -239,11 +242,17 @@ function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle,
 
   if (style === 'flat') {
     // Cut high enough for the letters to reach the floor. A backing alone is far too thin to stand on.
-    const floor = letters.minY + TRIM;
-    const above = box(minX - 1, floor, maxX + 1, maxY + 1);
-    const cut = layers.map((l) => ({ ...l, paths: intersect(l.paths, above) })).filter((l) => l.paths.length > 0);
+    const cutAt = (floor: number): Layer[] => {
+      const above = box(minX - 1, floor, maxX + 1, maxY + 1);
+      return layers.map((l) => ({ ...l, paths: intersect(l.paths, above) })).filter((l) => l.paths.length > 0);
+    };
+    const before = piecesOf(layers);
+    const trim = TRIMS.find((t) => piecesOf(cutAt(letters.minY + t)) <= before);
+    const floor = letters.minY + (trim ?? TRIMS[0]!);
+    const cut = cutAt(floor);
     const angle = leans(contact(cut, floor), cut, floor);
-    return { layers: cut, foot: { floor, top: floor }, feet: null, tips: angle < limit ? { angle, fixes: others(['feet', 'plate']) } : null };
+    const instead = angle < limit || trim === undefined ? others(['feet', 'plate']) : [];
+    return { layers: cut, foot: { floor, top: floor }, feet: null, tips: angle < limit ? { angle, fixes: instead } : null, severed: trim === undefined && before === 1 ? instead : null };
   }
 
   const middle = massOf(layers);
@@ -287,7 +296,7 @@ function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle,
         }
         if (asked) tips.fixes.push(...others(['plate']));
       }
-      return { layers: made(depth), foot: { floor, top }, feet: spots, tips };
+      return { layers: made(depth), foot: { floor, top }, feet: spots, tips, severed: null };
     }
   }
 
@@ -319,6 +328,7 @@ function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle,
     foot: { floor, top: minY + SINK },
     feet: null,
     tips: angle < limit ? { angle, fixes: deeper === null ? [] : [{ style: 'plate', depth: deeper }] } : null,
+    severed: null,
   };
 }
 

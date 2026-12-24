@@ -7,13 +7,15 @@ const box = (minX: number, minY: number, maxX: number, maxY: number): Polygons =
 /** Everything straight above any part of the shape, up to `ceiling`. */
 function upward(paths: Polygons, ceiling: number): Polygons {
   const columns: Polygons = paths.flatMap((path) =>
-    path.map((b, i) => {
+    path.flatMap((b, i) => {
       const a = path[(i + path.length - 1) % path.length]!;
       const [l, r] = a.x < b.x ? [a, b] : [b, a];
-      return [l, r, { x: r.x, y: ceiling }, { x: l.x, y: ceiling }];
+      // Nothing above the ceiling matters, and most edges are.
+      if (r.x - l.x <= 1e-6 || Math.min(a.y, b.y) >= ceiling) return [];
+      return [[l, r, { x: r.x, y: ceiling }, { x: l.x, y: ceiling }]];
     }),
   );
-  return union(columns.filter(([l, r]) => r!.x - l!.x > 1e-6), paths);
+  return union(columns, paths);
 }
 
 /**

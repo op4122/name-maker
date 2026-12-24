@@ -1,24 +1,25 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { serializeDesign } from '../../core/design.ts';
+import { serializeDesign, titleOf, type Design } from '../../core/design.ts';
 import { fileName } from '../../core/export/names.ts';
 import { applyFix } from '../../core/fixes.ts';
 import { encodeLink, linkProblem } from '../../core/share.ts';
 import type { FileKind } from '../../worker/protocol.ts';
+import type { Order } from '../order.ts';
 import { PreviewPane, type PreviewHandle } from '../preview/PreviewPane.tsx';
+import { SiteName } from '../SiteName.tsx';
 import { LANGUAGE_NAME, useLanguage } from '../words/language.tsx';
 import { BackingPanel } from './BackingPanel.tsx';
 import { ColorPanel } from './ColorPanel.tsx';
 import { DesignsDialog } from './DesignsDialog.tsx';
 import { DownloadPanel } from './DownloadPanel.tsx';
-import { FACES } from './fontFace.ts';
 import { FontPanel } from './FontPanel.tsx';
 import type { Stored } from './library.ts';
 import { Menu } from './Menu.tsx';
 import { NamePanel } from './NamePanel.tsx';
 import { ProductPanel, ProductPicker } from './ProductPanel.tsx';
 import { TabPanel, Tabs, type Tab } from './Tabs.tsx';
-import { titleOf, useMaker } from './useMaker.ts';
+import { useMaker } from './useMaker.ts';
 
 function save(data: Blob, name: string): void {
   const url = URL.createObjectURL(data);
@@ -37,12 +38,20 @@ const Arrow = ({ forward = false }: { forward?: boolean }) => (
   </svg>
 );
 
-export function Maker({ stored }: { stored: Stored | null }) {
+export function Maker({ stored, order, shown, onLeave }: {
+  stored: Stored | null;
+  /** What the home page asked for last. */
+  order: Order | null;
+  /** False while the home page is in front of it. */
+  shown: boolean;
+  /** Tells the home page what is open here. */
+  onLeave: (design: Design) => void;
+}) {
   const { language, words: w, speak } = useLanguage();
   const other = language === 'en' ? 'ar' : 'en';
   const pane = useRef<PreviewHandle>(null);
   const snapshot = useCallback(async () => (pane.current ? pane.current.picture(480, 300) : null), []);
-  const maker = useMaker(stored, snapshot, w);
+  const maker = useMaker(stored, order, snapshot, w);
   const { design, item, preview, state, notice, setNotice } = maker;
   const [tab, setTab] = useState<Tab>('name');
   const [pointed, setPointed] = useState<number | null>(null);
@@ -51,6 +60,26 @@ export function Maker({ stored }: { stored: Stored | null }) {
   const picker = useRef<HTMLInputElement>(null);
   const names = useRef<{ focus: () => void }>(null);
   const title = titleOf(design);
+
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (shown) return;
+    onLeave(design);
+    // An open list would keep everything else on the page out of reach.
+    setListOpen(false);
+  }, [shown, design, onLeave]);
+  useEffect(() => {
+    if (!order) return;
+    pane.current?.follow();
+    setTab('name');
+    setAsking(!!order.typeInto);
+  }, [order]);
+  useEffect(() => {
+    if (!asking) return;
+    // The name to type is chosen by now.
+    names.current?.focus();
+    setAsking(false);
+  }, [asking]);
 
   const download = async (kind: FileKind): Promise<void> => {
     setSaving(true);
@@ -93,9 +122,8 @@ export function Maker({ stored }: { stored: Stored | null }) {
 
   return (
     <div className="maker">
-      <style>{FACES}</style>
-      <header>
-        <h1>{w.app}</h1>
+      <header className="bar">
+        <h1><SiteName /></h1>
         <input className="design-name" aria-label={w.header.designName} dir="auto" placeholder={title || w.header.nameIt} value={design.name} maxLength={120} onChange={(e) => maker.edit((d) => ({ ...d, name: e.target.value }), 'name')} />
         <button type="button" disabled={!maker.canSave} onClick={() => void maker.save()}>{maker.isSaved ? w.header.saved : w.header.save}</button>
         <button type="button" className="wide-only" onClick={openList}>{w.header.designs}</button>

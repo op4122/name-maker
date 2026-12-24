@@ -1,17 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../words/language.tsx';
 import type { SavedDesign } from './library.ts';
-
-function Picture({ of }: { of: Blob | null }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!of) return;
-    const made = URL.createObjectURL(of);
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [of]);
-  return <span className="picture">{of && url && <img src={url} alt="" />}</span>;
-}
+import { Picture } from './Picture.tsx';
 
 /** The designs saved in this browser. */
 export function DesignsDialog({ designs, onOpen, onDelete, onBringBack, onClose }: {
@@ -56,7 +46,7 @@ export function DesignsDialog({ designs, onOpen, onDelete, onBringBack, onClose 
           {designs.map((d) => (
             <li key={d.id}>
               <button type="button" className="design" aria-label={w.designs.open(d.name)} onClick={() => onOpen(d)}>
-                <Picture of={d.picture} />
+                <Picture of={d.picture} name={d.name} />
                 <strong dir="auto">{d.name}</strong>
                 <small>{when.format(d.savedAt)}</small>
               </button>

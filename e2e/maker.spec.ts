@@ -165,7 +165,7 @@ test('a font that fails to load can be tried again', async ({ page }) => {
 
 test('the 3D engine can be tried again after a failed start', async ({ page }) => {
   await page.route('**/harfbuzz*.wasm', (r) => r.abort());
-  await page.goto('./');
+  await page.goto('./#make');
   await expect(page.getByRole('alert')).toContainText('could not be loaded');
   await page.unroute('**/harfbuzz*.wasm');
   await page.getByRole('button', { name: 'Try again' }).click();

@@ -160,6 +160,16 @@ export function newDesign(): Design {
   };
 }
 
+export const isEmpty = (d: Design): boolean => d.items.every((i) => i.text.trim() === '');
+export const sameDesign = (a: Design, b: Design): boolean => a === b || fingerprint(a) === fingerprint(b);
+/** What the maker screen shows when there is nothing else to show. */
+export const sampleDesign = (): Design => ({ ...newDesign(), items: [{ ...newItem('t1'), text: 'منصور' }] });
+/** True if nobody has made anything of it yet. */
+export const isSample = (d: Design): boolean => isEmpty(d) || sameDesign(d, sampleDesign());
+export function titleOf(design: Design): string {
+  return design.name.trim() || design.items.map((i) => i.text.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' + ');
+}
+
 /** The texts that have a backing behind them. All of them if none is left that should have one. */
 export function backedBy(design: Design): Set<string> {
   if (design.hold !== 'backing') return new Set();

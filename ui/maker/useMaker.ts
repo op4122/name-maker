@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DesignError, MAX_FILE_BYTES, fingerprint, keepUsedFonts, newDesign, newItem, parseDesign, type Design, type TextItem } from '../../core/design.ts';
+import { DesignError, isEmpty, isSample, keepUsedFonts, MAX_FILE_BYTES, newDesign, newItem, parseDesign, sameDesign, sampleDesign, titleOf, type Design, type TextItem } from '../../core/design.ts';
 import { MAX_FONT_BYTES, type UploadedFont } from '../../core/fonts/own.ts';
 import { follow } from '../../core/layout/follow.ts';
 import { retype, startProduct, type StartId } from '../../core/products/start.ts';
@@ -8,8 +8,10 @@ import type { FileKind, Preview } from '../../worker/protocol.ts';
 import { Engine, EngineError } from '../engine.ts';
 import { amend, begin, change, redo, undo, type History } from './history.ts';
 import { addItem, removeItem } from './items.ts';
-import { deleteDesign, draftKeeper, readStored, saveDesign, type Doc, type SavedDesign, type Stored } from './library.ts';
+import { deleteDesign, draftKeeper, loadStored, saveDesign, type Doc, type SavedDesign, type Stored } from './library.ts';
 import type { UploadErrorCode } from '../../core/fonts/upload.ts';
+import type { Order } from '../order.ts';
+import { forgetLink, pageNow } from '../route.ts';
 import type { Words } from '../words/language.tsx';
 
 export type State = 'loading' | 'working' | 'ready' | 'error';
@@ -25,39 +27,25 @@ export interface Notice {
 const NOT_KEEPING: Notice = { kind: 'error', text: (w) => w.notice.notKeeping };
 
 const newId = (): string => crypto.randomUUID();
-const sample = (): Design => ({ ...newDesign(), items: [{ ...newItem('t1'), text: 'منصور' }] });
 /** The maker screen always has one item to type into. */
 const withItem = (d: Design): Design => (d.items.length > 0 ? d : { ...d, items: [newItem('t1')] });
-const empty = (d: Design): boolean => d.items.every((i) => i.text.trim() === '');
-const sameDesign = (a: Design, b: Design): boolean => a === b || fingerprint(a) === fingerprint(b);
-
-export function titleOf(design: Design): string {
-  return design.name.trim() || design.items.map((i) => i.text.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' + ');
-}
 
 function merge(fonts: UploadedFont[], more: UploadedFont[]): UploadedFont[] {
   const added = more.filter((f) => !fonts.some((o) => o.id === f.id));
   return added.length > 0 ? [...fonts, ...added] : fonts;
 }
 
-/** What the browser kept, read before the first screen. Null if it keeps nothing. */
-export const loadStored = (): Promise<Stored | null> =>
-  readStored().catch((e: unknown) => {
-    console.error(e);
-    return null;
-  });
-
-/** Opens the link or the last draft. `replaced` is the draft that a link took the place of. */
-function start(stored: Stored | null): { history: History<Doc>; notice: Notice | null; replaced: Doc | null } {
+/** Opens what was asked for on the home page, the link, or the last draft. `replaced` is the draft that had to make room. */
+function start(stored: Stored | null, order: Order | null): { history: History<Doc>; notice: Notice | null; replaced: Doc | null } {
   const draft = stored?.draft ? { ...stored.draft, design: withItem(stored.draft.design) } : null;
   const notice = stored ? null : NOT_KEEPING;
-  const usual = begin(draft ?? { id: newId(), design: sample() });
-  if (!hasDesignLink(location.hash)) return { history: usual, notice, replaced: null };
+  const usual = begin(draft ?? { id: newId(), design: sampleDesign() });
+  if (!order && !hasDesignLink(location.hash)) return { history: usual, notice, replaced: null };
   try {
-    const design = withItem(decodeLink(location.hash));
+    const design = withItem(order?.design ?? decodeLink(location.hash));
     if (draft && sameDesign(draft.design, design)) return { history: usual, notice, replaced: null };
-    const opened = { id: newId(), design };
-    return draft ? { history: change(usual, opened, null, 0), notice, replaced: draft } : { history: begin(opened), notice, replaced: null };
+    const opened = { id: order?.id ?? newId(), design };
+    return draft && !isSample(draft.design) ? { history: change(usual, opened, null, 0), notice, replaced: draft } : { history: begin(opened), notice, replaced: null };
   } catch (e) {
     if (!(e instanceof DesignError)) throw e;
     return { history: usual, notice: { kind: 'error', text: (w) => w.openError[e.code].link }, replaced: null };
@@ -65,19 +53,19 @@ function start(stored: Stored | null): { history: History<Doc>; notice: Notice |
 }
 
 /** `snapshot` makes a small picture of the model on screen, for the list of saved designs. */
-export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | null>, words: Words) {
+export function useMaker(stored: Stored | null, order: Order | null, snapshot: () => Promise<Blob | null>, words: Words) {
   const unsaved = useRef(words.designs.unsaved);
   unsaved.current = words.designs.unsaved;
-  const [first] = useState(() => start(stored));
+  const [first] = useState(() => start(stored, order));
   const [history, setHistory] = useState(first.history);
-  const [selectedId, setSelectedId] = useState(first.history.present.design.items[0]!.id);
+  const [selectedId, setSelectedId] = useState(order?.typeInto ?? first.history.present.design.items[0]!.id);
   const [saved, setSaved] = useState<SavedDesign[]>(stored?.saved ?? []);
   const [uploads, setUploads] = useState<UploadedFont[]>(stored?.fonts ?? []);
   const [built, setBuilt] = useState<{ preview: Preview; design: Design } | null>(null);
   const [failed, setFailed] = useState<Design | null>(null);
   const [notice, setNotice] = useState<Notice | null>(first.notice);
   /** False until something is changed after opening a design. */
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState(order?.fresh ?? false);
   const engine = useRef<Engine | null>(null);
 
   const doc = history.present;
@@ -152,7 +140,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   const keep = useCallback(
     ({ id, design }: Doc, image: Promise<Blob | null>): boolean => {
       const { saved } = latest.current;
-      if (empty(design) || sameDesign(design, sample()) || saved.some((s) => sameDesign(s.design, design))) return false;
+      if (isSample(design) || saved.some((s) => sameDesign(s.design, design))) return false;
       // Changes to a saved design become a copy: only Save may replace what was saved.
       const changed = saved.some((s) => s.id === id);
       const name = changed ? unsaved.current(titleOf(design)) : titleOf(design);
@@ -162,9 +150,9 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     [store],
   );
 
-  const show = useCallback((next: Doc) => {
+  const show = useCallback((next: Doc, fresh = false) => {
     const now = Date.now();
-    setTouched(false);
+    setTouched(fresh);
     setHistory((h) => change(h, next, null, now));
     setSelectedId(next.design.items[0]!.id);
   }, []);
@@ -179,11 +167,11 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     [show],
   );
   const replace = useCallback(
-    (next: Design, id = newId()) => {
+    (next: Design, id = newId(), fresh = false) => {
       const before = latest.current.doc;
       const kept = keep(before, picture());
-      show({ id, design: withItem(next) });
-      if (empty(before.design)) setNotice(null);
+      show({ id, design: withItem(next) }, fresh);
+      if (isSample(before.design)) setNotice(null);
       else sayOpened(before);
       return kept;
     },
@@ -194,6 +182,16 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     keep(first.replaced, Promise.resolve(null));
     sayOpened(first.replaced);
   }, [first, keep, sayOpened]);
+
+  // The first order is already there from the start.
+  const served = useRef(order);
+  useEffect(() => {
+    if (!order || served.current === order) return;
+    served.current = order;
+    if (sameDesign(latest.current.doc.design, order.design)) return;
+    replace(order.design, order.id, order.fresh);
+    if (order.typeInto) setSelectedId(order.typeInto);
+  }, [order, replace]);
 
   const startNew = useCallback(() => {
     const kept = replace({ ...newDesign(), items: [newItem('t1')] });
@@ -263,8 +261,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
 
   // The link is in the design now. Leaving it in the address bar would bring it back on reload.
   useEffect(() => {
-    const clearHash = (): void => window.history.replaceState(null, '', location.pathname + location.search);
-    if (hasDesignLink(location.hash)) clearHash();
+    if (hasDesignLink(location.hash)) forgetLink();
     const onHash = (): void => {
       if (!hasDesignLink(location.hash)) return;
       try {
@@ -272,7 +269,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       } catch (e) {
         if (e instanceof DesignError) setNotice({ kind: 'error', text: (w) => w.openError[e.code].link });
       }
-      clearHash();
+      forgetLink();
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -282,7 +279,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   const goForward = useCallback(() => setHistory(redo), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
+      if (pageNow() !== 'maker' || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
       // On an Arabic keyboard the Z key types a letter of its own, so go by its place instead.
       const key = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.replace('Key', '').toLowerCase();
       if (key !== 'z' && !(key === 'y' && !e.shiftKey)) return;
@@ -350,6 +347,6 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     undo: history.past.length > 0 ? goBack : null,
     redo: history.future.length > 0 ? goForward : null,
     fonts, pickFont, uploadFont, openFile, startNew, makeFile,
-    saved, isSaved, canSave: !isSaved && !empty(design), save, openSaved, remove, bringBack: store, refresh,
+    saved, isSaved, canSave: !isSaved && !isEmpty(design), save, openSaved, remove, bringBack: store, refresh,
   };
 }

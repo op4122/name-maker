@@ -29,12 +29,21 @@ export function thinSpots(paths: Polygons, min: number): Polygons {
   return regions(paths).flatMap((piece) => thinIn(piece, min));
 }
 
-/** Gaps narrower than `min`, which would close up in the print. */
-export function narrowGaps(paths: Polygons, min: number): Polygons {
+/**
+ * Gaps narrower than `min`, which would close up in the print. The end of a notch does not count if it is
+ * short for letters of this `size`: where two strokes meet, the notch only prints slightly shallower.
+ * A gap between two letters, a hole or a deep notch in a small letter does.
+ */
+export function narrowGaps(paths: Polygons, min: number, size = 0): Polygons {
   if (paths.length === 0) return [];
-  const filled = subtract(closeGaps(paths, min), offset(paths, 0.01));
-  return regions(filled)
-    .filter((piece) => longest(piece) > 3 * min && areaOf(piece) > 0.2 * min * min)
+  const closed = closeGaps(paths, min);
+  return regions(subtract(closed, offset(paths, 0.01)))
+    .filter((piece) => {
+      const length = longest(piece);
+      if (length <= 3 * min || areaOf(piece) <= 0.2 * min * min) return false;
+      const openings = regions(subtract(offset(piece, 0.05), closed)).length;
+      return openings !== 1 || length > size / 12;
+    })
     .flat();
 }
 

@@ -7,7 +7,8 @@ export const model = (page: Page): Locator => page.locator('.stage');
 export async function ready(page: Page): Promise<void> {
   await expect(model(page)).toHaveAttribute('data-state', 'ready');
 }
-export async function open(page: Page, hash = ''): Promise<void> {
+/** Opens the maker screen, or a design link. */
+export async function open(page: Page, hash = '#make'): Promise<void> {
   await page.goto(`./${hash}`);
   await ready(page);
 }
