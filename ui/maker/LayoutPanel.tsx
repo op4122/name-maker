@@ -3,7 +3,7 @@ import type { Layout } from '../../core/layout/suggest.ts';
 import type { PreviewItem } from '../../worker/protocol.ts';
 import { boxOf, pathOf, shapesOf } from './draw.tsx';
 import { Section } from './fields.tsx';
-import { LAYOUT_NAME } from './words.ts';
+import { useWords } from '../words/language.tsx';
 
 /** A small drawing of the names as a layout would place them. */
 function Drawing({ layout, items, built }: { layout: Layout; items: TextItem[]; built: PreviewItem[] }) {
@@ -27,6 +27,7 @@ export function LayoutPanel({ layouts, follows, items, built, onPlace }: {
   built: PreviewItem[];
   onPlace: (layout: Layout) => void;
 }) {
+  const w = useWords();
   if (items.length < 2 || layouts.length === 0) return null;
   const inUse = (layout: Layout): boolean =>
     follows ? layout.id === follows : layout.placements.every((p) => {
@@ -34,16 +35,16 @@ export function LayoutPanel({ layouts, follows, items, built, onPlace }: {
       return i && near(i.x, p.x) && near(i.y, p.y) && near(i.rotation, p.rotation) && near(i.height, p.height);
     });
   return (
-    <Section title="Layout">
+    <Section title={w.name.layout}>
       <div className="layouts">
         {layouts.map((layout) => (
           <button key={layout.id} type="button" aria-pressed={inUse(layout)} onClick={() => onPlace(layout)}>
             <Drawing layout={layout} items={items} built={built} />
-            <span>{LAYOUT_NAME[layout.id]}</span>
+            <span>{w.layouts[layout.id]}</span>
           </button>
         ))}
       </div>
-      <p className="hint">Start from one of these, then drag, turn or resize a name on the model. Until you do, new names are arranged the same way.</p>
+      <p className="hint">{w.name.layoutHint}</p>
     </Section>
   );
 }

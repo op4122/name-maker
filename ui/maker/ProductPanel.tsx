@@ -5,7 +5,7 @@ import type { PreviewItem } from '../../worker/protocol.ts';
 import { boxOf, pathOf, shapesOf, type Shape } from './draw.tsx';
 import { fontStyle } from './fontFace.ts';
 import { Choice, NumberField, Section } from './fields.tsx';
-import { START_NAME } from './words.ts';
+import { useWords } from '../words/language.tsx';
 
 interface Area {
   x: number;
@@ -73,23 +73,25 @@ function Tile({ id, design, built }: { id: StartId; design: Design; built: Previ
 
 /** Products to start from. Each one only fills in settings, so everything can still be changed. */
 export function ProductPicker({ design, built, onStart }: { design: Design; built: PreviewItem[]; onStart: (id: StartId) => void }) {
+  const w = useWords();
   const current = startOf(design);
   return (
-    <Section title="Make">
+    <div className="section">
       <div className="layouts products">
         {STARTS.map((id) => (
           <button key={id} type="button" aria-pressed={id === current} onClick={() => onStart(id)}>
             <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><Tile id={id} design={design} built={built} /></svg>
-            <span>{START_NAME[id]}</span>
+            <span>{w.products[id]}</span>
           </button>
         ))}
       </div>
-    </Section>
+    </div>
   );
 }
 
 /** Settings of the ring or the foot. Nothing for a plain name. */
 export function ProductPanel({ design, onChange }: { design: Design; onChange: (change: (d: Design) => Design, key?: string) => void }) {
+  const w = useWords();
   const { kind, ring, foot } = design.product;
   const setRing = (change: Partial<Product['ring']>): void =>
     onChange((d) => ({ ...d, product: { ...d.product, ring: { ...d.product.ring, ...change } } }), `ring:${Object.keys(change).join()}`);
@@ -97,25 +99,25 @@ export function ProductPanel({ design, onChange }: { design: Design; onChange: (
     onChange((d) => ({ ...d, product: { ...d.product, foot: { ...d.product.foot, ...change } } }), `foot:${Object.keys(change).join()}`);
   if (kind === 'keychain') {
     return (
-      <Section title="Ring">
-        <Choice label="Hangs from" value={ring.place} options={[{ value: 'left', label: 'Left' }, { value: 'top', label: 'Top' }, { value: 'right', label: 'Right' }]} onChange={(place) => setRing({ place })} />
-        <NumberField label="Hole" value={ring.hole} min={RANGE.ringHole[0]} max={12} step={0.5} onChange={(hole) => setRing({ hole })} />
-        <NumberField label="Wall" value={ring.wall} min={RANGE.ringWall[0]} max={6} step={0.2} onChange={(wall) => setRing({ wall })} />
-        <p className="hint">Placed so that it hangs level.</p>
+      <Section title={w.ring.title}>
+        <Choice label={w.ring.from} value={ring.place} sideways options={(['left', 'top', 'right'] as const).map((value) => ({ value, label: w.ring[value] }))} onChange={(place) => setRing({ place })} />
+        <NumberField label={w.ring.hole} value={ring.hole} min={RANGE.ringHole[0]} max={12} step={0.5} onChange={(hole) => setRing({ hole })} />
+        <NumberField label={w.ring.wall} value={ring.wall} min={RANGE.ringWall[0]} max={6} step={0.2} onChange={(wall) => setRing({ wall })} />
+        <p className="hint">{w.ring.hint}</p>
       </Section>
     );
   }
   if (kind === 'stand') {
     return (
-      <Section title="Stand">
-        <Choice label="Stands on" value={foot.style} options={[{ value: 'plate', label: 'A foot' }, { value: 'flat', label: 'Its own flat edge' }]} onChange={(style) => setFoot({ style })} />
+      <Section title={w.stand.title}>
+        <Choice label={w.stand.on} value={foot.style} options={[{ value: 'plate', label: w.stand.plate }, { value: 'flat', label: w.stand.flat }]} onChange={(style) => setFoot({ style })} />
         {foot.style === 'plate' && (
           <>
-            <NumberField label="Foot depth" value={foot.depth} min={RANGE.footDepth[0]} max={RANGE.footDepth[1]} step={1} onChange={(depth) => setFoot({ depth })} />
-            <NumberField label="Foot height" value={foot.thickness} min={RANGE.footThickness[0]} max={10} step={0.5} onChange={(thickness) => setFoot({ thickness })} />
+            <NumberField label={w.stand.depth} value={foot.depth} min={RANGE.footDepth[0]} max={RANGE.footDepth[1]} step={1} onChange={(depth) => setFoot({ depth })} />
+            <NumberField label={w.stand.height} value={foot.thickness} min={RANGE.footThickness[0]} max={10} step={0.5} onChange={(thickness) => setFoot({ thickness })} />
           </>
         )}
-        <p className="hint">Prints lying on its back, then you stand it up.</p>
+        <p className="hint">{w.stand.hint}</p>
       </Section>
     );
   }

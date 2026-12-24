@@ -1,7 +1,8 @@
-import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type ReactNode, type Ref } from 'react';
 import type { TextItem } from '../../core/design.ts';
 import type { Preview, PreviewItem } from '../../worker/protocol.ts';
 import type { State } from '../maker/useMaker.ts';
+import { useWords } from '../words/language.tsx';
 import { grabbed, inBox, itemAt, toBed, type Grab, type Point } from './grab.ts';
 import { Stage, type DimensionLabel } from './stage.ts';
 
@@ -19,6 +20,10 @@ interface Props {
   selectedId: string;
   onSelect: (id: string) => void;
   onEdit: (change: Partial<TextItem>, id: string, key: string) => void;
+  /** Opens the list of checks. */
+  onProblems: () => void;
+  /** Buttons shown in the corner of the view. */
+  children: ReactNode;
   ref: Ref<PreviewHandle>;
 }
 
@@ -36,7 +41,8 @@ const CLICK = 4;
 const REACH = 9;
 let drags = 0;
 
-export function PreviewPane({ preview, state, highlighted, items, selectedId, onSelect, onEdit, ref }: Props) {
+export function PreviewPane({ preview, state, highlighted, items, selectedId, onSelect, onEdit, onProblems, children, ref }: Props) {
+  const w = useWords();
   const host = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -136,9 +142,10 @@ export function PreviewPane({ preview, state, highlighted, items, selectedId, on
   const chosenItem = items.find((i) => i.id === selectedId);
   const size = preview?.summary.size;
   const problems = preview?.warnings.length ?? 0;
+  const serious = preview?.warnings.some((x) => x.level === 'error') ?? false;
   const empty = preview !== null && preview.parts.length === 0;
   return (
-    <section className="stage" aria-label="3D preview" data-state={state} aria-busy={state !== 'ready'}>
+    <section className="stage" aria-label={w.stage.title} data-state={state} aria-busy={state !== 'ready'}>
       <div
         ref={area}
         className={`canvas ${over ? (several ? 'can-move' : 'can-pick') : ''}`}
@@ -155,23 +162,22 @@ export function PreviewPane({ preview, state, highlighted, items, selectedId, on
         )}
       </div>
       <div className="dimensions" aria-hidden="true">
-        {!empty && !dragging && labels.map((l, i) => <span key={i} style={{ transform: `translate(${l.x}px, ${l.y}px) translate(-50%, ${l.side === 'above' ? '-110%' : '10%'})` }}>{l.text}</span>)}
+        {!empty && !dragging && labels.map((l, i) => <span key={i} style={{ transform: `translate(${l.x}px, ${l.y}px) translate(-50%, ${l.side === 'above' ? '-110%' : '10%'})` }}>{`${l.length.toFixed(1)} ${w.mm}`}</span>)}
       </div>
-      {state === 'loading' && <p className="stage-note">Loading fonts and the 3D engine</p>}
-      {empty && state !== 'loading' && <p className="stage-note">Type a name to begin</p>}
-      {unsupported && <p className="stage-note">This browser cannot show 3D. You can still design and download files.</p>}
+      {state === 'loading' && <p className="stage-note">{w.stage.loading}</p>}
+      {empty && state !== 'loading' && <p className="stage-note">{w.stage.empty}</p>}
+      {unsupported && <p className="stage-note">{w.stage.unsupported}</p>}
       {!empty && size && (
-        <p className="size" data-testid="size">{`${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} mm`}</p>
+        <p className="size" data-testid="size">{`${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} ${w.mm}`}</p>
       )}
       {problems > 0 && (
-        <button type="button" className="problems" onClick={() => document.getElementById('checks')?.scrollIntoView({ behavior: 'smooth' })}>
-          {problems === 1 ? '1 problem' : `${problems} problems`}
-        </button>
+        <button type="button" className={serious ? 'problems serious' : 'problems'} onClick={onProblems}>{w.stage.problems(problems)}</button>
       )}
+      <div className="corner">{children}</div>
       <div className="views">
-        {preview?.floor != null && <button type="button" onClick={() => stage.current?.fit('standing')}>Standing</button>}
-        <button type="button" onClick={() => stage.current?.fit('angle')}>Angle</button>
-        <button type="button" onClick={() => stage.current?.fit('top')}>Top</button>
+        {preview?.floor != null && <button type="button" onClick={() => stage.current?.fit('standing')}>{w.stage.views.standing}</button>}
+        <button type="button" onClick={() => stage.current?.fit('angle')}>{w.stage.views.angle}</button>
+        <button type="button" onClick={() => stage.current?.fit('top')}>{w.stage.views.top}</button>
       </div>
     </section>
   );

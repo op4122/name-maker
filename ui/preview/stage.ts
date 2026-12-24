@@ -14,7 +14,8 @@ export type View = 'angle' | 'top' | 'standing';
 const TOWARDS: Record<View, [number, number, number]> = { angle: [0, -0.62, 0.86], top: [0, -0.0001, 1], standing: [0.16, -1, 0.24] };
 
 export interface DimensionLabel {
-  text: string;
+  /** Millimetres. */
+  length: number;
   x: number;
   y: number;
   /** Which side of the point the label sits on, so it never covers the model. */
@@ -48,7 +49,7 @@ export class Stage {
   private readonly bed = new THREE.Group();
   private readonly resizer: ResizeObserver;
   private box = new THREE.Box3();
-  private anchors: { text: string; at: THREE.Vector3; side: DimensionLabel['side'] }[] = [];
+  private anchors: { length: number; at: THREE.Vector3; side: DimensionLabel['side'] }[] = [];
   private frame = 0;
   private moved = false;
   private from: View = 'angle';
@@ -64,6 +65,8 @@ export class Stage {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
+    // Phones drop the picture of a page that was in the background. It is drawn again on return.
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.draw());
     host.append(this.renderer.domElement);
 
     this.camera.up.set(0, 0, 1);
@@ -252,11 +255,11 @@ export class Stage {
       this.renderer.render(this.scene, this.camera);
       const { clientWidth: w, clientHeight: h } = this.host;
       this.onLabels(
-        this.anchors.map(({ text, at, side }) => {
+        this.anchors.map(({ length, at, side }) => {
           const p = at.clone().project(this.camera);
           // Half a label's width is kept free at both edges.
           const x = Math.min(w - 42, Math.max(42, ((p.x + 1) / 2) * w));
-          return { text, side, x, y: ((1 - p.y) / 2) * h };
+          return { length, side, x, y: ((1 - p.y) / 2) * h };
         }),
       );
     });
@@ -319,12 +322,11 @@ export class Stage {
     }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     this.dimensions.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff })));
-    const mm = (n: number): string => `${n.toFixed(1)} mm`;
     this.anchors = [
-      { text: mm(size.x), at: new THREE.Vector3((min.x + max.x) / 2, y - tick, z), side: 'below' },
+      { length: size.x, at: new THREE.Vector3((min.x + max.x) / 2, y - tick, z), side: 'below' },
       stands
-        ? { text: mm(size.z), at: new THREE.Vector3(x, max.y, max.z + tick), side: 'above' }
-        : { text: mm(size.y), at: new THREE.Vector3(x, max.y + tick, z), side: 'above' },
+        ? { length: size.z, at: new THREE.Vector3(x, max.y, max.z + tick), side: 'above' }
+        : { length: size.y, at: new THREE.Vector3(x, max.y + tick, z), side: 'above' },
     ];
   }
 }

@@ -13,6 +13,8 @@ export interface Placement {
   y: number;
   /** The front left corner of Bambu Studio's purge tower. */
   tower: { x: number; y: number };
+  /** False if the layout is so large that the tower overlaps it. Always true for one colour. */
+  towerFits: boolean;
 }
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
@@ -30,6 +32,7 @@ export function placeOnBed(box: Box, colors: number): Placement {
   let left = (bed.x - width) / 2;
   let front = (bed.y - depth) / 2;
   let beside = false;
+  let towerFits = true;
 
   if (colors > 1) {
     if (width <= toX - fromX) left = clamp(left, fromX, toX - width);
@@ -38,6 +41,8 @@ export function placeOnBed(box: Box, colors: number): Placement {
     } else if (width + room <= toX - fromX) {
       left = Math.min(left, toX - room - width);
       beside = true;
+    } else {
+      towerFits = false;
     }
   }
 
@@ -48,5 +53,6 @@ export function placeOnBed(box: Box, colors: number): Placement {
     x: left - box.minX,
     y: front - box.minY,
     tower: { x: corner.x + purgeTower.margin, y: corner.y + purgeTower.margin },
+    towerFits,
   };
 }

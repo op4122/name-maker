@@ -5,17 +5,10 @@ import type { TextItem } from '../../core/design.ts';
 import type { UploadedFont } from '../../core/fonts/own.ts';
 import { isRtl } from '../../core/text/bidi.ts';
 import { arrange } from '../../core/text/order.ts';
-import { FACES, family, fontStyle, giveToBrowser, type Shown } from './fontFace.ts';
+import { useWords } from '../words/language.tsx';
+import { family, fontStyle, giveToBrowser, type Shown } from './fontFace.ts';
 
-const STYLES: { value: FontStyle; label: string }[] = [
-  { value: 'naskh', label: 'Naskh' },
-  { value: 'ruqaa', label: 'Ruqaa' },
-  { value: 'kufi', label: 'Kufi' },
-  { value: 'sans', label: 'Sans' },
-  { value: 'serif', label: 'Serif' },
-  { value: 'script', label: 'Script' },
-  { value: 'display', label: 'Display' },
-];
+const STYLES: FontStyle[] = ['naskh', 'ruqaa', 'kufi', 'sans', 'serif', 'script', 'display'];
 const ARABIC = /\p{Script=Arabic}/u;
 const LARGEST = 25;
 const SMALLEST = 10;
@@ -62,6 +55,7 @@ export function FontPicker({ item, own, onChange, onUpload }: {
   onChange: (id: string) => void;
   onUpload: (file: File) => void;
 }) {
+  const w = useWords().font;
   const { text, fontId } = item;
   const [style, setStyle] = useState<FontStyle | 'own' | null>(null);
   const upload = useRef<HTMLInputElement>(null);
@@ -80,15 +74,14 @@ export function FontPicker({ item, own, onChange, onUpload }: {
 
   return (
     <div className="fonts">
-      <style>{FACES}</style>
-      <div className="chips" role="group" aria-label="Font style">
-        <button type="button" aria-pressed={style === null} onClick={() => setStyle(null)}>All</button>
+      <div className="chips" role="group" aria-label={w.style}>
+        <button type="button" aria-pressed={style === null} onClick={() => setStyle(null)}>{w.all}</button>
         {STYLES.map((s) => (
-          <button key={s.value} type="button" aria-pressed={style === s.value} onClick={() => setStyle(s.value)}>{s.label}</button>
+          <button key={s} type="button" aria-pressed={style === s} onClick={() => setStyle(s)}>{w.styles[s]}</button>
         ))}
-        {own.length > 0 && <button type="button" aria-pressed={style === 'own'} onClick={() => setStyle('own')}>Uploaded</button>}
+        {own.length > 0 && <button type="button" aria-pressed={style === 'own'} onClick={() => setStyle('own')}>{w.uploaded}</button>}
       </div>
-      <div className="font-list" role="radiogroup" aria-label="Font">
+      <div className="font-list" role="radiogroup" aria-label={w.title}>
         {fonts.map((f) => (
           <label key={f.id} className="font">
             <input type="radio" name="font" checked={f.id === fontId} onChange={() => onChange(f.id)} aria-label={f.name} />
@@ -96,18 +89,18 @@ export function FontPicker({ item, own, onChange, onUpload }: {
               <Specimen font={f} text={shown} dir={dir} />
               <span className="font-name">
                 {f.name}
-                {!own.some((o) => o.id === f.id) && letters.some((c) => !covers(f.id, c)) && <em>some letters missing</em>}
+                {!own.some((o) => o.id === f.id) && letters.some((c) => !covers(f.id, c)) && <em>{w.missing}</em>}
               </span>
             </span>
           </label>
         ))}
       </div>
-      <button type="button" onClick={() => upload.current?.click()}>Upload a font</button>
+      <button type="button" onClick={() => upload.current?.click()}>{w.upload}</button>
       <input
         ref={upload}
         type="file"
         hidden
-        aria-label="Upload a font file"
+        aria-label={w.uploadFile}
         accept=".ttf,.otf"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -115,7 +108,7 @@ export function FontPicker({ item, own, onChange, onUpload }: {
           if (file) onUpload(file);
         }}
       />
-      <p className="hint">TTF or OTF. Check that the font's licence allows what you sell.</p>
+      <p className="hint">{w.licence}</p>
     </div>
   );
 }

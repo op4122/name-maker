@@ -2,7 +2,7 @@ import { test } from '@playwright/test';
 import { encodeLink } from '../core/share.ts';
 import { pair, SAMPLE_TEXTS, single } from '../tests/samples.ts';
 import { newDesign, newItem, type Design } from '../core/design.ts';
-import { model, open, ready } from './helpers.ts';
+import { box as nameBox, model, open, ready, tab } from './helpers.ts';
 
 /** Pictures of every sample, for the maker to check by eye. */
 const mixed = single(SAMPLE_TEXTS.mixed);
@@ -59,10 +59,11 @@ const NAMES = [['منصور', 'Mansoor'], ['Leen', 'لين'], ['عبدالله',
 for (const [first, second] of NAMES) {
   test(`pictures of every product of ${first}`, async ({ page }) => {
     await open(page);
-    const box = page.getByRole('textbox', { name: 'Text', exact: true });
+    const box = nameBox(page);
     await box.fill(first!);
     await ready(page);
     for (const [file, label] of Object.entries(PRODUCTS)) {
+      await tab(page, 'Product');
       await page.getByRole('button', { name: label }).click();
       if (file === 'two-names') await box.fill(second!);
       await ready(page);
@@ -73,7 +74,8 @@ for (const [first, second] of NAMES) {
         await page.getByRole('button', { name: 'Undo' }).click();
       }
     }
-    await page.getByRole('radiogroup').or(page.getByRole('group', { name: 'Rim around the letters' })).getByText('On', { exact: true }).click();
+    await tab(page, 'Backing');
+    await page.getByText('On', { exact: true }).click();
     await ready(page);
     await model(page).screenshot({ path: `screenshots/stage-3a/${second}-keychain-outline.png` });
   });

@@ -9,16 +9,20 @@ import { Engine, EngineError } from '../engine.ts';
 import { amend, begin, change, redo, undo, type History } from './history.ts';
 import { addItem, removeItem } from './items.ts';
 import { deleteDesign, draftKeeper, readStored, saveDesign, type Doc, type SavedDesign, type Stored } from './library.ts';
-import { OPEN_ERROR, uploadErrorText } from './words.ts';
+import type { UploadErrorCode } from '../../core/fonts/upload.ts';
+import type { Words } from '../words/language.tsx';
 
 export type State = 'loading' | 'working' | 'ready' | 'error';
 export interface Notice {
   kind: 'info' | 'error';
-  text: string;
-  action?: { label: string; run: () => void };
+  /** In whatever language is on screen when it shows. */
+  text: (w: Words) => string;
+  action?: { label: (w: Words) => string; run: () => void };
+  /** Goes away by itself once a build works. */
+  untilBuilt?: boolean;
 }
 
-const NOT_KEEPING: Notice = { kind: 'error', text: 'This browser is not keeping your work. Download the design file to keep it.' };
+const NOT_KEEPING: Notice = { kind: 'error', text: (w) => w.notice.notKeeping };
 
 const newId = (): string => crypto.randomUUID();
 const sample = (): Design => ({ ...newDesign(), items: [{ ...newItem('t1'), text: 'منصور' }] });
@@ -56,12 +60,14 @@ function start(stored: Stored | null): { history: History<Doc>; notice: Notice |
     return draft ? { history: change(usual, opened, null, 0), notice, replaced: draft } : { history: begin(opened), notice, replaced: null };
   } catch (e) {
     if (!(e instanceof DesignError)) throw e;
-    return { history: usual, notice: { kind: 'error', text: OPEN_ERROR[e.code].link }, replaced: null };
+    return { history: usual, notice: { kind: 'error', text: (w) => w.openError[e.code].link }, replaced: null };
   }
 }
 
 /** `snapshot` makes a small picture of the model on screen, for the list of saved designs. */
-export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | null>) {
+export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | null>, words: Words) {
+  const unsaved = useRef(words.designs.unsaved);
+  unsaved.current = words.designs.unsaved;
   const [first] = useState(() => start(stored));
   const [history, setHistory] = useState(first.history);
   const [selectedId, setSelectedId] = useState(first.history.present.design.items[0]!.id);
@@ -106,10 +112,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       }, key),
     [edit],
   );
-  const editText = useCallback((text: string) => {
-    const { id } = latest.current.item;
-    edit((d) => retype(d, id, text), `${id}:text`);
-  }, [edit]);
+  const editText = useCallback((id: string, text: string) => edit((d) => retype(d, id, text), `${id}:text`), [edit]);
   /** Returns the text to type into next, if the product needs one more. */
   const startAs = useCallback((id: StartId): string | null => {
     const { design, typeInto } = startProduct(latest.current.doc.design, id);
@@ -125,7 +128,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       return true;
     } catch (e) {
       console.error(e);
-      setNotice({ kind: 'error', text: 'This browser could not save the design. Download the design file instead.' });
+      setNotice({ kind: 'error', text: (w) => w.notice.notSaved });
       return false;
     }
   }, []);
@@ -137,6 +140,8 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
 
   const save = useCallback(async () => {
     const { doc } = latest.current;
+    // Asks the browser not to clear saved designs by itself. Safari does so after a week without a visit.
+    navigator.storage?.persist?.().catch(() => {});
     await store({ ...doc, name: titleOf(doc.design), picture: await picture(), savedAt: Date.now() });
   }, [store, picture]);
 
@@ -150,7 +155,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       if (empty(design) || sameDesign(design, sample()) || saved.some((s) => sameDesign(s.design, design))) return false;
       // Changes to a saved design become a copy: only Save may replace what was saved.
       const changed = saved.some((s) => s.id === id);
-      const name = titleOf(design) + (changed ? ' (unsaved changes)' : '');
+      const name = changed ? unsaved.current(titleOf(design)) : titleOf(design);
       void image.then((picture) => store({ id: changed ? newId() : id, name, design, picture, savedAt: Date.now() }));
       return true;
     },
@@ -169,7 +174,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
         show(before);
         setNotice(null);
       };
-      setNotice({ kind: 'info', text: 'Design opened.', action: { label: 'Go back to my last design', run: back } });
+      setNotice({ kind: 'info', text: (w) => w.notice.opened, action: { label: (w) => w.notice.goBack, run: back } });
     },
     [show],
   );
@@ -192,7 +197,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
 
   const startNew = useCallback(() => {
     const kept = replace({ ...newDesign(), items: [newItem('t1')] });
-    setNotice(kept ? { kind: 'info', text: 'Your last design is kept in My designs.' } : null);
+    setNotice(kept ? { kind: 'info', text: (w) => w.notice.kept } : null);
   }, [replace]);
   const openFile = useCallback(
     async (file: File) => {
@@ -200,7 +205,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
         replace(parseDesign(await file.text()));
       } catch (e) {
         const code = e instanceof DesignError ? e.code : 'damaged';
-        setNotice({ kind: 'error', text: OPEN_ERROR[code].file });
+        setNotice({ kind: 'error', text: (w) => w.openError[code].file });
       }
     },
     [replace],
@@ -213,7 +218,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       setSaved((list) => list.filter((s) => s.id !== id));
     } catch (e) {
       console.error(e);
-      setNotice({ kind: 'error', text: 'The design could not be deleted.' });
+      setNotice({ kind: 'error', text: (w) => w.notice.notDeleted });
     }
   }, []);
   /** Another tab may have saved or deleted designs. */
@@ -233,16 +238,13 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     engine.current = e;
     e.onPreview = (preview, design) => {
       setBuilt({ preview, design });
-      setNotice((n) => (n?.action?.label === 'Try again' ? null : n));
+      setNotice((n) => (n?.untilBuilt ? null : n));
     };
     e.onError = (error, design) => {
       console.error(error);
       setFailed(design);
-      const text =
-        error.reason === 'network'
-          ? 'Part of Name Maker could not be loaded. Check your connection.'
-          : 'This design could not be built. Change the text or font, or try again.';
-      setNotice({ kind: 'error', text, action: { label: 'Try again', run: retry } });
+      const why = error.reason === 'network' ? 'offline' : 'notBuilt';
+      setNotice({ kind: 'error', text: (w) => w.notice[why], action: { label: (w) => w.notice.tryAgain, run: retry }, untilBuilt: true });
     };
     return () => e.dispose();
   }, [retry]);
@@ -267,7 +269,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       try {
         replace(decodeLink(location.hash));
       } catch (e) {
-        if (e instanceof DesignError) setNotice({ kind: 'error', text: OPEN_ERROR[e.code].link });
+        if (e instanceof DesignError) setNotice({ kind: 'error', text: (w) => w.openError[e.code].link });
       }
       clearHash();
     };
@@ -297,10 +299,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
     edit(() => added.design);
     setSelectedId(added.id);
   }, [edit]);
-  const removeSelected = useCallback(() => {
-    const { id } = latest.current.item;
-    edit((d) => removeItem(d, id));
-  }, [edit]);
+  const removeName = useCallback((id: string) => edit((d) => removeItem(d, id)), [edit]);
 
   const fonts = useMemo(() => merge(uploads, design.fonts), [uploads, design.fonts]);
   const applyFont = useCallback(
@@ -326,7 +325,8 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
         applyFont(font.id, [font]);
         setNotice(null);
       } catch (e) {
-        setNotice({ kind: 'error', text: uploadErrorText(e instanceof EngineError ? e : null) });
+        const code = !(e instanceof EngineError) || e.reason === 'internal' ? null : e.reason === 'network' ? 'network' : (e.message as UploadErrorCode);
+        setNotice({ kind: 'error', text: (w) => w.uploadError(code) });
       }
     },
     [applyFont],
@@ -337,15 +337,15 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
       return await engine.current!.file(kind, latest.current.doc.design, title);
     } catch (e) {
       console.error(e);
-      const reason = e instanceof EngineError && e.reason === 'network' ? ' Check your connection.' : '';
-      setNotice({ kind: 'error', text: `The file could not be made.${reason}` });
+      const why = e instanceof EngineError && e.reason === 'network' ? 'noFileOffline' : 'noFile';
+      setNotice({ kind: 'error', text: (w) => w.notice[why] });
       return null;
     }
   }, []);
 
   const isSaved = useMemo(() => saved.some((s) => s.id === doc.id && sameDesign(s.design, doc.design)), [saved, doc]);
   return {
-    design, item, preview, state, notice, setNotice, select: setSelectedId, edit, editItem, editText, startAs, add, removeSelected,
+    design, item, preview, state, notice, setNotice, select: setSelectedId, edit, editItem, editText, startAs, add, removeName,
     undo: history.past.length > 0 ? goBack : null,
     redo: history.future.length > 0 ? goForward : null,
     fonts, pickFont, uploadFont, openFile, startNew, makeFile,

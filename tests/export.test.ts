@@ -223,6 +223,17 @@ describe('print summary', () => {
     const bridged: Design = { ...wide, hold: 'bridges' };
     expect(printSummary(bridged, await build(bridged)).checkNozzles).toBe(false);
     expect(printSummary(pair(), await build(pair())).checkNozzles).toBe(false);
+    expect(printSummary(pair(), await build(pair())).noTower).toBe(false);
+  });
+
+  it('says when a large design leaves no room for the purge tower', async () => {
+    const r = await build(pair());
+    const large = (x: number, y: number) => printSummary(pair(), { ...r, size: { x, y, z: 5 } }).noTower;
+    expect(large(200, 205)).toBe(false);
+    expect(large(180, 230)).toBe(false);
+    expect(large(200, 230)).toBe(true);
+    // One colour needs no tower, however large it is.
+    expect(printSummary(pair(), { ...r, parts: r.parts.slice(0, 1), size: { x: 250, y: 250, z: 5 } }).noTower).toBe(false);
   });
 
   it('says when a single filament change is enough', async () => {

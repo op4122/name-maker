@@ -12,6 +12,8 @@ export const PRINT = {
     nozzles: 2,
     nozzle: 0.4,
     layerHeight: 0.2,
+    /** Colours that one AMS holds. */
+    amsSlots: 4,
     /** Bambu Studio's tower for cleaning the nozzle between colours: its width, and the space to keep around it. */
     purgeTower: { size: 35, margin: 5 },
     /**

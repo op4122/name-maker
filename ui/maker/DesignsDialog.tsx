@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../words/language.tsx';
 import type { SavedDesign } from './library.ts';
-
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function Picture({ of }: { of: Blob | null }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -22,6 +21,8 @@ export function DesignsDialog({ designs, onOpen, onDelete, onBringBack, onClose 
   onBringBack: (design: SavedDesign) => Promise<unknown>;
   onClose: () => void;
 }) {
+  const { words: w, locale } = useLanguage();
+  const when = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [deleted, setDeleted] = useState<SavedDesign | null>(null);
   useEffect(() => {
@@ -33,7 +34,7 @@ export function DesignsDialog({ designs, onOpen, onDelete, onBringBack, onClose 
     <dialog
       ref={dialog}
       className="designs"
-      aria-label="My designs"
+      aria-label={w.header.designs}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === dialog.current) onClose();
@@ -41,29 +42,29 @@ export function DesignsDialog({ designs, onOpen, onDelete, onBringBack, onClose 
     >
       <div className="designs-body">
         <div className="designs-head">
-          <h2>My designs</h2>
-          <button type="button" onClick={onClose}>Close</button>
+          <h2>{w.header.designs}</h2>
+          <button type="button" onClick={onClose}>{w.close}</button>
         </div>
         {deleted && (
           <p className="deleted" role="status">
-            <span>Deleted <bdi>{deleted.name}</bdi>.</span>
-            <button type="button" onClick={() => void onBringBack(deleted).then(() => setDeleted(null))}>Bring back</button>
+            <span>{w.designs.deleted} <bdi>{deleted.name}</bdi></span>
+            <button type="button" onClick={() => void onBringBack(deleted).then(() => setDeleted(null))}>{w.designs.bringBack}</button>
           </p>
         )}
-        {designs.length === 0 && <p className="hint">Nothing saved yet. Press Save to keep the design on screen.</p>}
+        {designs.length === 0 && <p className="hint">{w.designs.empty}</p>}
         <ul>
           {designs.map((d) => (
             <li key={d.id}>
-              <button type="button" className="design" aria-label={`Open ${d.name}`} onClick={() => onOpen(d)}>
+              <button type="button" className="design" aria-label={w.designs.open(d.name)} onClick={() => onOpen(d)}>
                 <Picture of={d.picture} />
                 <strong dir="auto">{d.name}</strong>
                 <small>{when.format(d.savedAt)}</small>
               </button>
-              <button type="button" className="delete" aria-label={`Delete ${d.name}`} onClick={() => void onDelete(d.id).then(() => setDeleted(d))}>Delete</button>
+              <button type="button" className="delete" aria-label={w.designs.remove(d.name)} onClick={() => void onDelete(d.id).then(() => setDeleted(d))}>{w.designs.delete}</button>
             </li>
           ))}
         </ul>
-        <p className="hint">Saved in this browser only. Clearing its data deletes them, so download the design file of anything you want to keep for sure.</p>
+        <p className="hint">{w.designs.where}</p>
       </div>
     </dialog>
   );

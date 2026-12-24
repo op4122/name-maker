@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from '@playwright/test';
 import { DESIGN_VERSION } from '../core/design.ts';
-import { bytes, download, model, open, pickFont, ready, type, width } from './helpers.ts';
+import { box, bytes, download, menu, model, open, pickFont, ready, tab, type, width } from './helpers.ts';
 
 test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => {
@@ -11,7 +11,8 @@ test.beforeEach(({ page }) => {
 
 test('starts with a sample that is ready to download', async ({ page }) => {
   await open(page);
-  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('منصور');
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('منصور');
+  await tab(page, 'Download');
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
   await expect(page.getByText('No problems found')).toBeVisible();
 });
@@ -22,9 +23,9 @@ test('typing changes the model, and fast typing ends on the last text', async ({
   await type(page, 'أحلام منصور');
   expect(await width(page)).toBeGreaterThan(before * 1.5);
 
-  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('');
-  await page.getByRole('textbox', { name: 'Text', exact: true }).pressSequentially('Ahmed Ahmed Ahmed', { delay: 5 });
-  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('منصور');
+  await box(page).fill('');
+  await box(page).pressSequentially('Ahmed Ahmed Ahmed', { delay: 5 });
+  await box(page).fill('منصور');
   await ready(page);
   expect(await width(page)).toBeCloseTo(before, 1);
 });
@@ -32,8 +33,9 @@ test('typing changes the model, and fast typing ends on the last text', async ({
 test('every font previews the text and can be chosen', async ({ page }) => {
   await open(page);
   const fonts = page.getByRole('radiogroup', { name: 'Font' });
-  await expect(fonts.getByRole('radio')).toHaveCount(37);
   await type(page, 'أحلام');
+  await tab(page, 'Font');
+  await expect(fonts.getByRole('radio')).toHaveCount(37);
   await expect(fonts.getByText('أحلام')).toHaveCount(37);
   const before = await width(page);
   await pickFont(page, 'Lemonada');
@@ -44,8 +46,12 @@ test('every font previews the text and can be chosen', async ({ page }) => {
 
 test('loose pieces block downloads until a fix is chosen', async ({ page }) => {
   await open(page);
+  await tab(page, 'Backing');
   await page.getByRole('radio', { name: 'Nothing' }).check({ force: true });
   await ready(page);
+  // The model itself says so on every tab, and leads to the list.
+  await page.getByRole('button', { name: '1 problem' }).click();
+  await expect(page.getByRole('tab', { name: 'Download' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('3 separate pieces')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeDisabled();
   await page.getByRole('button', { name: 'Add bridges' }).click();
@@ -58,6 +64,7 @@ test('missing characters can be drawn in another font', async ({ page }) => {
   await open(page);
   await type(page, 'Ahmed أحمد');
   await pickFont(page, 'Pacifico');
+  await tab(page, 'Download');
   await expect(page.getByText('Pacifico cannot draw')).toBeVisible();
   await page.getByRole('button', { name: /^Use .* for those words$/ }).click();
   await ready(page);
@@ -91,7 +98,7 @@ test('a saved design file reopens the same', async ({ page }, info) => {
   await (await download(page, 'Design file')).saveAs(path);
   await type(page, 'x');
   await page.getByLabel('Open a design file').setInputFiles(path);
-  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Ahmed أحمد 2027');
+  await expect(box(page)).toHaveValue('Ahmed أحمد 2027');
   await ready(page);
   await expect(page.getByTestId('size')).toHaveText(size);
 });
@@ -100,7 +107,7 @@ test('a copied link reopens the same, and the earlier design is not lost', async
   await open(page);
   await type(page, 'مُحَمَّدٌ');
   const size = await page.getByTestId('size').innerText();
-  await page.getByRole('button', { name: 'Copy link' }).click();
+  await menu(page, 'Copy link');
   await expect(page.getByText('Link copied')).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
 
@@ -108,10 +115,10 @@ test('a copied link reopens the same, and the earlier design is not lost', async
   const other = await context.newPage();
   await other.goto(link);
   await ready(other);
-  await expect(other.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('مُحَمَّدٌ');
+  await expect(box(other)).toHaveValue('مُحَمَّدٌ');
   await expect(other.getByTestId('size')).toHaveText(size);
   await other.getByRole('button', { name: 'Go back to my last design' }).click();
-  await expect(other.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Ahmed');
+  await expect(box(other)).toHaveValue('Ahmed');
 });
 
 test('a broken link or file is explained and changes nothing', async ({ page }) => {
@@ -119,10 +126,10 @@ test('a broken link or file is explained and changes nothing', async ({ page }) 
   await type(page, 'أحلام');
   await page.goto('./#d=AAAABBBBCCCC');
   await expect(page.getByRole('alert')).toContainText('link is incomplete');
-  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('أحلام');
+  await expect(box(page)).toHaveValue('أحلام');
   await page.getByLabel('Open a design file').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
   await expect(page.getByRole('alert')).toContainText('not a Name Maker design');
-  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('أحلام');
+  await expect(box(page)).toHaveValue('أحلام');
 });
 
 test('work survives a reload', async ({ page }) => {
@@ -130,20 +137,23 @@ test('work survives a reload', async ({ page }) => {
   await type(page, 'Ahmed');
   await page.reload();
   await ready(page);
-  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Ahmed');
+  await expect(box(page)).toHaveValue('Ahmed');
 });
 
 test('empty text leaves a clear, empty bed', async ({ page }) => {
   await open(page);
   await type(page, '  ');
   await expect(model(page).getByText('Type a name to begin')).toBeVisible();
+  await tab(page, 'Download');
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeDisabled();
   await type(page, 'منصور');
+  await tab(page, 'Download');
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
 });
 
 test('a font that fails to load can be tried again', async ({ page }) => {
   await open(page);
+  await tab(page, 'Font');
   await page.route('**/fonts/amiri/*', (r) => r.abort());
   await page.getByRole('radio', { name: 'Amiri', exact: true }).check({ force: true });
   await expect(page.getByRole('alert')).toContainText('could not be loaded');
@@ -160,6 +170,7 @@ test('the 3D engine can be tried again after a failed start', async ({ page }) =
   await page.unroute('**/harfbuzz*.wasm');
   await page.getByRole('button', { name: 'Try again' }).click();
   await ready(page);
+  await tab(page, 'Download');
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
 });
 
@@ -172,7 +183,6 @@ test('every word order can be picked, and is remembered', async ({ page }) => {
   await expect(orders.first()).toBeChecked();
   await page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' }).check({ force: true });
   await ready(page);
-  await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
   await page.reload();
   await ready(page);
   await expect(page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' })).toBeChecked();
@@ -183,9 +193,66 @@ test('font previews show the whole text, in the chosen order', async ({ page }) 
   await type(page, 'Ahmed أحمد 2027');
   await page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' }).check({ force: true });
   await ready(page);
+  await tab(page, 'Font');
   const cut = () =>
     page.locator('.specimen').evaluateAll((all) =>
       all.slice(0, 8).filter((s) => (s.firstElementChild as HTMLElement).offsetWidth > s.clientWidth + 1).length,
     );
   await expect.poll(cut).toBe(0);
+});
+
+test('the steps can be walked with the keyboard, and the menu closes by itself', async ({ page }) => {
+  await open(page);
+  await page.getByRole('tab', { name: 'Name' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'Product' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Keychain' })).toBeVisible();
+  await expect(box(page)).toBeHidden();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeVisible();
+
+  const more = page.getByRole('button', { name: 'More' });
+  await more.click();
+  await expect(page.getByRole('button', { name: 'New design' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'New design' })).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+test('every colour is set in one place', async ({ page }) => {
+  await open(page);
+  await tab(page, 'Backing');
+  await page.getByText('On', { exact: true }).click();
+  await ready(page);
+  await tab(page, 'Colour');
+  await expect(page.getByText('3 filament colours')).toBeVisible();
+  for (const part of ['منصور', 'Rim', 'Backing']) {
+    await page.getByRole('group', { name: part, exact: true }).getByRole('radio', { name: 'Gold' }).check({ force: true });
+    await ready(page);
+  }
+  await expect(page.getByText('1 filament colour', { exact: true })).toBeVisible();
+});
+
+test('the model comes back after the browser drops its picture', async ({ page }) => {
+  await open(page);
+  const canvas = page.locator('.stage canvas');
+  /** How many different colours a coarse grid of points on the canvas has. */
+  const shades = async (): Promise<number> => {
+    const shot = (await canvas.screenshot()).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const c = new OffscreenCanvas(40, 40).getContext('2d')!;
+      c.drawImage(image, 0, 0, 40, 40);
+      const { data: px } = c.getImageData(0, 0, 40, 40);
+      return new Set(Array.from({ length: 1600 }, (_, i) => px.slice(i * 4, i * 4 + 3).join())).size;
+    }, shot);
+  };
+  const before = await shades();
+  await canvas.evaluate(async (c: HTMLCanvasElement) => {
+    const lose = c.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    lose.loseContext();
+    await new Promise((r) => setTimeout(r, 100));
+    lose.restoreContext();
+  });
+  await expect.poll(shades).toBeGreaterThan(before * 0.8);
 });

@@ -1,6 +1,7 @@
 import { PRINT } from '../../config/print.ts';
 import type { BuildResult } from '../build.ts';
 import type { Design } from '../design.ts';
+import { placeOnBed } from './bed.ts';
 
 export interface Summary {
   size: { x: number; y: number; z: number };
@@ -10,6 +11,8 @@ export interface Summary {
   changeAt: number | null;
   /** True if several colours are wider than the area that both nozzles reach. */
   checkNozzles: boolean;
+  /** True if several colours leave no room on the bed for the purge tower. */
+  noTower: boolean;
   /** Starting points from the config, not proven on a real print. */
   settings: { layerHeight: number; nozzle: number; walls: number; infill: number; supports: boolean };
 }
@@ -29,6 +32,7 @@ export function printSummary(design: Design, result: BuildResult): Summary {
     colors,
     changeAt: oneSwap && lettering.size === 1 ? design.backing.thickness : null,
     checkNozzles: colors.length > 1 && result.size.x > bothNozzles.toX - bothNozzles.fromX,
+    noTower: !placeOnBed({ minX: 0, maxX: result.size.x, minY: 0, maxY: result.size.y }, colors.length).towerFits,
     settings: {
       layerHeight: PRINT.printer.layerHeight,
       nozzle: PRINT.printer.nozzle,
