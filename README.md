@@ -1,0 +1,35 @@
+# Name Maker
+
+Turns Arabic, English or mixed text into models you can 3D print. It runs entirely in the browser: no server, no accounts.
+
+**Open it:** https://op4122.github.io/name-maker/
+
+## What works now
+
+Stage 1 of 8: type text, choose from 37 fonts, set size, height and colours, join loose dots and letters with a backing or bridges, and download a colour 3MF, an STL, a picture or the design itself. The [roadmap](docs/superpowers/plans/2026-12-23-roadmap.md) lists what comes next.
+
+No fit, clearance or strength has been proven on a real print yet.
+
+## Print settings
+
+Edit [`config/print.ts`](config/print.ts): bed size, nozzle, layer height, smallest stroke and gap, clearances, and the WhatsApp number. Everything in that file is public, because the site is.
+
+## Run it yourself
+
+Needs Node 22.
+
+```sh
+npm ci
+npm run dev      # open the address it prints
+npm test         # text, geometry and file tests
+npm run build    # build the site into dist/
+npm run e2e      # browser tests, run against dist/
+```
+
+The browser tests need Chromium once: `npx playwright install chromium`. They also save pictures of the sample designs in `screenshots/`.
+
+Every push to `main` runs all tests and goes live only if they pass. This needs **Settings → Pages → Source: GitHub Actions**.
+
+## Fonts
+
+Every font is a full, openly licensed file from Google Fonts, stored in `public/fonts/<font>/` next to its licence. To add one, add it to `core/fonts/catalog.ts` and run `npm run fonts`.

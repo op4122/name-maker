@@ -1,0 +1,514 @@
+@font-face {
+  font-family: 'Readex Pro';
+  src: url('/ui-font/ReadexPro-Variable.ttf');
+  font-weight: 160 700;
+  font-display: swap;
+}
+
+:root {
+  --ink: #1b2452;
+  --ink-quiet: #56608a;
+  --indigo: #26337a;
+  --indigo-soft: #e7eaf7;
+  --line: #ccd3e6;
+  --paper: #ffffff;
+  --sky: #dbe2f1;
+  --saffron: #f2a900;
+  --saffron-soft: #fff3d1;
+  --red: #b3202f;
+  --red-soft: #fde9ea;
+  font: 400 15px/1.45 'Readex Pro', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--sky);
+}
+
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible,
+input:focus-visible + span {
+  outline: 3px solid var(--saffron);
+  outline-offset: 2px;
+}
+
+button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--indigo);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.primary {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Page: controls on both sides of the print bed */
+.maker {
+  display: grid;
+  height: 100dvh;
+  grid-template: auto auto minmax(0, 1fr) / 348px minmax(0, 1fr) 328px;
+  grid-template-areas: 'head head head' 'note note note' 'text stage print';
+}
+header {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--indigo);
+  color: #fff;
+}
+h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-inline-end: 8px;
+  white-space: nowrap;
+}
+header button {
+  background: transparent;
+  border-color: #7d88c4;
+  color: #fff;
+  white-space: nowrap;
+}
+header button:hover:not(:disabled) {
+  border-color: #fff;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  margin-inline-end: auto;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #35438f;
+}
+.name::placeholder {
+  color: #c9d0f0;
+}
+.notice {
+  grid-area: note;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  background: var(--indigo-soft);
+}
+.notice span {
+  flex: 1 1 260px;
+}
+.notice.error {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.panel {
+  background: var(--paper);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.text-panel {
+  grid-area: text;
+}
+.print-panel {
+  grid-area: print;
+}
+
+/* Preview */
+.stage {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  background: var(--sky);
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+.canvas canvas {
+  display: block;
+  touch-action: none;
+}
+.dimensions span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.stage-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+  font-size: 18px;
+  color: #fff;
+  pointer-events: none;
+}
+.size {
+  position: absolute;
+  inset-block-end: 14px;
+  inset-inline-start: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.views {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-end: 12px;
+  display: flex;
+  gap: 6px;
+}
+/* Only needed where the list of checks is out of sight */
+.problems {
+  display: none;
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 12px;
+  border-color: var(--saffron);
+  background: var(--saffron-soft);
+}
+.stage[data-state='working'] .size {
+  color: var(--ink-quiet);
+}
+
+/* Panels */
+.section {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+h2,
+summary {
+  font-size: 16px;
+  font-weight: 600;
+}
+summary {
+  cursor: pointer;
+}
+details.section:not([open]) {
+  display: block;
+}
+details.section > * + * {
+  margin-top: 12px;
+}
+.hint {
+  color: var(--ink-quiet);
+  font-size: 13px;
+}
+textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 22px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.field.number {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 86px;
+  align-items: center;
+  gap: 10px;
+}
+input[type='range'] {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--indigo);
+}
+.box {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding-inline-end: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink-quiet);
+}
+.box input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 15px;
+  color: var(--ink);
+  appearance: textfield;
+}
+.box input::-webkit-inner-spin-button {
+  display: none;
+}
+legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.segments label {
+  flex: 1 1 auto;
+}
+.segments input,
+.font input,
+.swatches input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segments span {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.segments input:checked + span {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 34px);
+  gap: 6px;
+}
+.swatches span {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgb(27 36 82 / 0.25);
+  cursor: pointer;
+}
+.swatches input:checked + span,
+.swatches .chosen span {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--indigo);
+}
+.swatches .custom span {
+  background: conic-gradient(#d9443f, #e8b53a, #4d9e5b, #2f6fc0, #7c4aa5, #d9443f);
+}
+
+/* Fonts, each drawn with the user's own text */
+.fonts {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 17px;
+  font-size: 13px;
+}
+.chips button[aria-pressed='true'] {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+}
+.font-list {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 372px;
+  overflow-y: auto;
+  padding: 4px;
+  margin: 0 -4px;
+}
+.tile {
+  display: grid;
+  grid-template-rows: 54px auto;
+  padding: 4px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.font input:checked + .tile {
+  border-color: var(--indigo);
+  box-shadow: inset 0 0 0 1px var(--indigo);
+  background: var(--indigo-soft);
+}
+.specimen {
+  align-self: center;
+  justify-self: center;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 25px;
+  line-height: 54px;
+  white-space: nowrap;
+}
+.font-name {
+  font-size: 12px;
+  color: var(--ink-quiet);
+}
+.font-name em {
+  display: block;
+  font-style: normal;
+  color: #8a5a00;
+}
+
+/* Checks */
+.warnings {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.warnings li {
+  padding: 10px 12px 12px;
+  border-radius: 8px;
+  border-inline-start: 4px solid var(--saffron);
+  background: var(--saffron-soft);
+}
+.warnings li.error {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+.warnings strong {
+  font-weight: 600;
+}
+.warnings p {
+  font-size: 13px;
+}
+.warnings button {
+  min-height: 36px;
+  margin: 8px 6px 0 0;
+}
+.summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+}
+.summary dt {
+  color: var(--ink-quiet);
+}
+.dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgb(27 36 82 / 0.25);
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+}
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.downloads button {
+  padding: 0 6px;
+}
+/* The download stays in reach while the settings above it scroll */
+.print-panel {
+  display: flex;
+  flex-direction: column;
+}
+.download {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--paper);
+}
+.downloads .primary {
+  grid-column: 1 / -1;
+  min-height: 46px;
+}
+
+/* Phone: the bed stays in view while the controls scroll under it */
+@media (max-width: 960px) {
+  .maker {
+    display: block;
+    height: auto;
+  }
+  header {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .name {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  header button:first-of-type {
+    margin-inline-start: auto;
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 42dvh;
+  }
+  .panel {
+    overflow: visible;
+  }
+  .download {
+    position: static;
+  }
+  .problems {
+    display: block;
+  }
+  .section {
+    scroll-margin-top: 44dvh;
+  }
+  textarea,
+  .box input,
+  .name {
+    font-size: 16px;
+  }
+}

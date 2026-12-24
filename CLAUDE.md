@@ -1,0 +1,39 @@
+# Name Maker
+
+Browser-only app that turns Arabic, English or mixed text into 3D-printable models. The maker uses it first; customers will later design in it and send their designs. No server, accounts or payments. Deployed to GitHub Pages.
+
+- Approved design: `docs/superpowers/specs/2026-12-23-name-maker-design.md`
+- Stages and plans: `docs/superpowers/plans/`
+
+## How to work
+
+- Build in this order: core text and fused mode with export, multiple items and layout, product styles, interlocked, snap and fit test, long text and splitting, customer screen, polish.
+- After each stage: run all tests, commit, deploy, and tell the maker what to try. Fix failures before going on.
+- Never claim a fit or strength is proven without a real print. Until the maker enters fit test results, clearance is 0.20 mm and shown as "not tested".
+- If a library does not work out, say so and propose a replacement.
+
+## Architecture
+
+- `core/` is pure geometry with no interface code. `ui/` holds the maker and customer screens, both using `core/`.
+- Geometry runs in `worker/`, never on the page's own thread. The worker must listen before it loads the engine, or early messages are lost.
+- A design is one versioned JSON object (`core/design.ts`). **Old versions must always open:** when the format changes, raise the version, add an upgrade step, and keep a fixture of the old version in `tests/fixtures/`.
+- Share links (`core/share.ts`) use a fixed dictionary. Never change it for the `d=` prefix, or every link already sent stops opening.
+- Print settings live only in `config/print.ts`. Never put a secret there: the site is public.
+- Lengths are millimetres. X is right, Y is up, Z is off the bed. Clearance is the gap on each side.
+- Imports use `.ts` extensions, so Node can run the core directly.
+
+## Rules for models
+
+- Every exported solid is watertight. Every fused model is exactly one connected piece.
+- 3MF: a fused design is one object with a separate aligned part per colour. Interlocked and snap designs have one object per piece, laid out on the bed. Never name another program as the author of the file.
+- Fonts are full TTF files with open licences, never web subsets. Keep each licence next to its font.
+- Font upload is on the maker screen only. The customer screen shows only what the config approves, has no 3MF or STL export, and stays behind its config switch, off by default.
+- The maker screen cannot be locked, because the site has no server.
+
+## Tests
+
+Samples: منصور ; أحلام ; منصور + أحلام together ; "Ahmed" ; a long Arabic sentence ; "Ahmed أحمد 2027" ; text with tashkeel (`tests/samples.ts`).
+
+- `npm run typecheck`, `npm test`, `npm run build`, then `npm run e2e` (it tests the built site).
+- Slow solid checks have one file per font so that they run side by side.
+- Look at the pictures in `screenshots/` after changing text or geometry. Tests have missed wrong-looking letters before.
