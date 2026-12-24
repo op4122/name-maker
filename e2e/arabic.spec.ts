@@ -70,6 +70,31 @@ test('problems and notices are in Arabic too, counted the Arabic way', async ({ 
   await expect(page.getByRole('alert')).toContainText('This link is incomplete');
 });
 
+test('feet and where a name starts are explained in Arabic, with letters from right to left', async ({ page }) => {
+  await start(page);
+  await box(page).fill('أحمد');
+  await settled(page);
+  await page.getByRole('tab', { name: 'المنتج' }).click();
+  await page.getByRole('button', { name: 'حرف كبير واسم' }).click();
+  await page.getByRole('radio', { name: 'أقدام صغيرة' }).check({ force: true });
+  await settled(page);
+  const letters = page.getByRole('group', { name: 'أقدام تحت' }).locator('.letters').last().getByRole('button');
+  await expect(letters).toHaveText(['أ', 'ح', 'م', 'د']);
+  expect((await letters.first().boundingBox())!.x).toBeGreaterThan((await letters.last().boundingBox())!.x);
+  await letters.nth(1).click();
+  await settled(page);
+  expect(await english(page)).toEqual([]);
+
+  await page.getByRole('tab', { name: 'الخط' }).click();
+  await page.getByRole('spinbutton', { name: 'يبدأ عند' }).fill('٣');
+  await settled(page);
+  await expect(page.getByText('جزء منه يبدأ في الهواء')).toBeVisible();
+  expect(await english(page)).toEqual([]);
+  await page.getByRole('tab', { name: 'التنزيل' }).click();
+  await expect(page.getByRole('button', { name: 'تنزيل 3MF' })).toBeEnabled();
+  expect(await english(page)).toEqual([]);
+});
+
 test('left and right on the model do not swap in Arabic', async ({ page }) => {
   await start(page);
   await page.getByRole('tab', { name: 'المنتج' }).click();

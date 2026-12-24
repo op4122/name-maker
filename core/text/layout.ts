@@ -22,9 +22,18 @@ export interface PlacedGlyph {
   paths: Polygons;
 }
 
+/** One letter of an item, without its vowel marks. Two letters that a font draws as one count as one. */
+export interface Letter {
+  text: string;
+  /** Around the same 0,0 as the whole item. */
+  paths: Polygons;
+}
+
 export interface ItemLayout {
   /** From left to right within each line. */
   glyphs: PlacedGlyph[];
+  /** In reading order. */
+  letters: Letter[];
   /** The whole item as one merged outline, centred on 0,0. */
   paths: Polygons;
   /** Characters that no chosen font can draw. They are left out of `paths`. */
@@ -192,9 +201,19 @@ export async function layoutItem(item: TextItem, store: FontStore): Promise<Item
 
   const merged = clean(glyphs.flatMap((g) => g.paths));
   const box = boundsOf(merged);
-  return {
-    glyphs,
-    paths: box ? transform(merged, -(box.minX + box.maxX) / 2, -(box.minY + box.maxY) / 2) : [],
-    missing: [...missing],
-  };
+  const centre = (paths: Polygons): Polygons => (box ? transform(paths, -(box.minX + box.maxX) / 2, -(box.minY + box.maxY) / 2) : []);
+  return { glyphs, letters: lettersOf(glyphs, centre), paths: centre(merged), missing: [...missing] };
+}
+
+function lettersOf(glyphs: PlacedGlyph[], centre: (paths: Polygons) => Polygons): Letter[] {
+  const groups = new Map<string, PlacedGlyph[]>();
+  const drawn = glyphs.filter((g) => !g.isMark).sort((a, b) => a.line - b.line || a.start - b.start);
+  for (const g of drawn) {
+    const key = `${g.line}:${g.start}`;
+    groups.set(key, [...(groups.get(key) ?? []), g]);
+  }
+  return [...groups.values()].map((group) => ({
+    text: [...group[0]!.chars].filter((c) => !isMark(c)).join(''),
+    paths: centre(group.flatMap((g) => g.paths)),
+  }));
 }

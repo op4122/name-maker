@@ -62,7 +62,7 @@ function Summary({ preview }: { preview: Preview | null }) {
         <dt>{d.walls}</dt>
         <dd>{d.wallsValue(settings.walls, settings.infill)}</dd>
         <dt>{d.supports}</dt>
-        <dd>{d.noSupports}</dd>
+        <dd>{settings.supports ? d.needsSupports : d.noSupports}</dd>
       </dl>
       {checkNozzles && <p className="hint">{d.nozzles}</p>}
       {noTower && <p className="hint">{d.noTower}</p>}

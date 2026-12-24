@@ -14,11 +14,13 @@ export interface Part {
   mesh: MeshData;
 }
 
-/** A shape standing on the bed. Where layers overlap, the earlier one keeps the space. */
+/** A shape with straight sides. Where layers overlap, the earlier one keeps the space. */
 export interface Layer {
   name: string;
   color: string;
   paths: Polygons;
+  /** Where it begins above the bed. On the bed if left out. */
+  bottom?: number;
   top: number;
 }
 
@@ -35,8 +37,11 @@ function toMesh(m: Manifold): MeshData {
   return { positions: mesh.vertProperties, indices: mesh.triVerts };
 }
 
+/** Levels that are meant to be the same become exactly the same, so layers that meet there join. */
+const level = (z: number): number => Math.round(z * 1000) / 1000;
+
 /**
- * Stands every layer on the bed and merges them into one solid, plus one part per colour.
+ * Puts every layer at its level and merges them into one solid, plus one part per colour.
  * The parts share faces but no space, so together they are exactly the solid.
  */
 export function fuse(lib: ManifoldLib, layers: Layer[]): FusedSolid {
@@ -46,7 +51,11 @@ export function fuse(lib: ManifoldLib, layers: Layer[]): FusedSolid {
     return m;
   };
   try {
-    const raw = layers.map((l) => keep(lib.Manifold.extrude(l.paths.map((p) => p.map(({ x, y }): [number, number] => [x, y])), l.top)));
+    const raw = layers.map(({ paths, bottom = 0, top }) => {
+      const [from, to] = [level(bottom), level(top)];
+      const block = keep(lib.Manifold.extrude(paths.map((p) => p.map(({ x, y }): [number, number] => [x, y])), to - from));
+      return from === 0 ? block : keep(block.translate(0, 0, from));
+    });
     const whole = keep(lib.Manifold.union(raw));
 
     const colors = [...new Set(layers.map((l) => l.color))];

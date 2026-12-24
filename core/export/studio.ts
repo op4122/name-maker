@@ -22,12 +22,13 @@ export function purgeVolume(from: string, to: string): number {
  * loaded per colour. It deliberately has no temperatures, speeds or printer commands: Bambu Studio
  * takes those from the presets named here, as they are installed on the user's computer.
  */
-export function projectSettings(colors: string[], tower: { x: number; y: number }): string {
+export function projectSettings(colors: string[], tower: { x: number; y: number }, supports = false): string {
   const { studio, nozzles } = PRINT.printer;
   const each = (value: string): string[] => colors.map(() => value);
   const purge = colors.flatMap((from) => colors.map((to) => String(purgeVolume(from, to))));
   // One entry for the process, one per filament and one for the printer. Empty means "nothing changed".
   const unchanged = Array<string>(colors.length + 2).fill('');
+  const changed = supports ? ['enable_support', ...unchanged.slice(1)] : unchanged;
   return JSON.stringify(
     {
       from: 'project',
@@ -47,7 +48,8 @@ export function projectSettings(colors: string[], tower: { x: number; y: number 
       wipe_tower_x: [tower.x.toFixed(3)],
       wipe_tower_y: [tower.y.toFixed(3)],
       curr_bed_type: studio.plate,
-      different_settings_to_system: unchanged,
+      ...(supports && { enable_support: '1' }),
+      different_settings_to_system: changed,
       inherits_group: unchanged,
     },
     null,

@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 import { encodeLink } from '../core/share.ts';
 import { pair, SAMPLE_TEXTS, single } from '../tests/samples.ts';
-import { newDesign, newItem, type Design } from '../core/design.ts';
+import { newDesign, newItem, type Design, type FootStyle } from '../core/design.ts';
 import { box as nameBox, model, open, ready, tab } from './helpers.ts';
 
 /** Pictures of every sample, for the maker to check by eye. */
@@ -97,6 +97,52 @@ for (const locale of ['en', 'ar']) {
         await page.waitForLoadState('networkidle');
         await page.screenshot({ path: `screenshots/screen/${locale}-${name}-${step}.png` });
       }
+    });
+  }
+}
+
+/** Names that start at different distances from the back, and the three ways to stand. */
+const across = (letter: string, name: string, fontId: string, start: number, style: FootStyle): Design => ({
+  ...newDesign(),
+  backing: { ...newDesign().backing, thickness: 3 },
+  items: [
+    { ...newItem('a'), text: letter, fontId, size: 110, height: 20, color: '#D9A441' },
+    { ...newItem('b'), text: name, fontId, size: 38, height: 8, start, y: -4 },
+  ],
+  product: { ...newDesign().product, kind: 'stand', foot: { style, depth: 40, thickness: 4, under: [] } },
+});
+const alone = (text: string, fontId: string, style: FootStyle): Design => ({
+  ...single(text, fontId, 48),
+  product: { ...newDesign().product, kind: 'stand', foot: { style, depth: 35, thickness: 4, under: [] } },
+});
+const STANDS: Record<string, Design> = {
+  'ahmed-back': across('A', 'Ahmed', 'poppins', 0, 'plate'),
+  'ahmed-middle': across('A', 'Ahmed', 'poppins', 12, 'feet'),
+  'ahmed-front': across('A', 'Ahmed', 'poppins', 23, 'feet'),
+  'walid-front': across('و', 'وليد', 'cairo', 23, 'feet'),
+  'mansoor-feet': alone('منصور', 'cairo', 'feet'),
+  'bayan-feet': alone('بيان', 'cairo', 'feet'),
+  'yousef-feet': alone('Yousef', 'pacifico', 'feet'),
+  'ahmed-feet': alone('Ahmed', 'poppins', 'feet'),
+  'ahmed-flat': alone('Ahmed', 'poppins', 'flat'),
+};
+for (const [name, design] of Object.entries(STANDS)) {
+  test(`picture of the stand ${name}`, async ({ page }) => {
+    await open(page, `#${encodeLink(design)}`);
+    await model(page).screenshot({ path: `screenshots/stage-3a/stand-${name}.png` });
+  });
+}
+for (const locale of ['en', 'ar']) {
+  for (const [name, viewport] of Object.entries(SCREENS)) {
+    test(`pictures of the standing and starting settings on a ${name} in ${locale}`, async ({ browser }) => {
+      const page = await (await browser.newContext({ locale, viewport, deviceScaleFactor: 2 })).newPage();
+      await open(page, `#${encodeLink(locale === 'ar' ? STANDS['walid-front']! : STANDS['ahmed-front']!)}`);
+      await page.locator('#tab-product').click();
+      await page.locator('.letters').last().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `screenshots/screen/${locale}-${name}-feet.png` });
+      await page.locator('#tab-font').click();
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: `screenshots/screen/${locale}-${name}-start.png` });
     });
   }
 }

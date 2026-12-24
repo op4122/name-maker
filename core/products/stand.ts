@@ -17,13 +17,14 @@ function upward(paths: Polygons, ceiling: number): Polygons {
 }
 
 /**
- * The part of the body near the lowest level, which can meet a foot: from where to where it
+ * The part of the body near the level `low`, which can meet a foot: from where to where it
  * runs, and the shape that fills the space under it. Parts that hang higher than `limit` stay
- * free, so a tail far to the side never gets a wall under it.
+ * free, so a tail far to the side never gets a wall under it. If all of it is higher, `from` is
+ * Infinity and `to` is -Infinity.
  */
-export function lowerEdge(body: Polygons, limit: number): { fill: Polygons; from: number; to: number } {
+export function lowerEdge(body: Polygons, limit: number, low = boundsOf(body)!.minY): { fill: Polygons; from: number; to: number } {
   const b = boundsOf(body)!;
-  const [low, high] = [b.minY, b.minY + limit];
+  const high = low + limit;
   const above = upward(body, high + 1);
   const near = intersect(above, box(b.minX - 1, high, b.maxX + 1, high + 0.5));
   const spans = regions(near).map((r) => boundsOf(r)!);
@@ -63,11 +64,11 @@ export function tipAngle(standsOn: FloorPoint[], mass: FloorPoint, height: numbe
 }
 
 /** Where layers touch a floor at `y`, seen from below: how far along and how deep each part reaches. */
-export function contact(layers: { paths: Polygons; top: number }[], y: number): FloorPoint[] {
-  return layers.flatMap(({ paths, top }) =>
+export function contact(layers: { paths: Polygons; top: number; bottom?: number }[], y: number): FloorPoint[] {
+  return layers.flatMap(({ paths, top, bottom = 0 }) =>
     regions(intersect(paths, box(-1e4, y, 1e4, y + 0.05))).flatMap((r) => {
       const { minX, maxX } = boundsOf(r)!;
-      return [{ x: minX, z: 0 }, { x: maxX, z: 0 }, { x: minX, z: top }, { x: maxX, z: top }];
+      return [{ x: minX, z: bottom }, { x: maxX, z: bottom }, { x: minX, z: top }, { x: maxX, z: top }];
     }),
   );
 }

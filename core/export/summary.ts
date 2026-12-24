@@ -23,8 +23,8 @@ export function printSummary(design: Design, result: BuildResult): Summary {
   // With a backing, everything above it is lettering. If that is one colour, two filaments
   // can be swapped by hand at the top of the backing.
   const { product, outline } = design;
-  const tallFoot = product.kind === 'stand' && product.foot.style === 'plate';
-  const oneSwap = design.hold === 'backing' && colors.length === 2 && !outline.show && !tallFoot;
+  const tallFoot = product.kind === 'stand' && product.foot.style !== 'flat';
+  const oneSwap = design.hold === 'backing' && colors.length === 2 && !outline.show && !tallFoot && Object.values(result.levels).every((l) => l.bottom === 0);
   const lettering = new Set(design.items.filter((i) => i.text.trim() !== '').map((i) => i.color));
   return {
     size: result.size,
@@ -38,7 +38,7 @@ export function printSummary(design: Design, result: BuildResult): Summary {
       nozzle: PRINT.printer.nozzle,
       walls: 3,
       infill: 15,
-      supports: false,
+      supports: result.overhang,
     },
   };
 }

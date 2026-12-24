@@ -45,6 +45,28 @@ for (const [name, width, height] of [['the smallest phones', 320, 568], ['a phon
   });
 }
 
+test('every letter of a long name can be tapped to give it a foot, on the smallest phones too', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page);
+  await type(page, 'Abdulrahman');
+  await tab(page, 'Product');
+  await page.getByRole('button', { name: 'Name stand' }).tap();
+  await page.getByRole('radio', { name: 'Small feet' }).check({ force: true });
+  await ready(page);
+  const letters = page.locator('.letters button');
+  await expect(letters).toHaveCount(11);
+  for (const letter of await letters.all()) {
+    await letter.scrollIntoViewIfNeeded();
+    const { x, width, height } = (await letter.boundingBox())!;
+    expect(x + width).toBeLessThanOrEqual(320);
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(40);
+  }
+  await letters.nth(5).tap();
+  await ready(page);
+  await expect(letters.nth(5)).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test('a finger can drag a name on the model', async ({ page }) => {
   await open(page, `#${encodeLink(pair())}`);
   await page.getByRole('textbox', { name: 'Name 2' }).tap();

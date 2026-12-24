@@ -1,4 +1,4 @@
-import type { BuildResult, MeshData, Warning } from '../core/build.ts';
+import type { BuildResult, FootSpot, MeshData, Warning } from '../core/build.ts';
 import type { Design } from '../core/design.ts';
 import type { UploadedFont } from '../core/fonts/own.ts';
 import type { UploadErrorCode } from '../core/fonts/upload.ts';
@@ -37,6 +37,8 @@ export interface Preview {
   layouts: Layout[];
   /** For something that stands: the level of its lower edge, which becomes the floor. */
   floor: number | null;
+  /** The letters of a design on small feet, and which of them have one. */
+  feet: FootSpot[] | null;
   summary: Summary;
 }
 

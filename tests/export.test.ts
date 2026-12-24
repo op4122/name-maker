@@ -94,6 +94,21 @@ describe('3MF', () => {
     expect(Object.keys(p).filter((key) => /gcode|speed|temp|accel/.test(key))).toEqual([]);
   });
 
+  it('turns supports on only for a design that needs them, and tells Bambu Studio that it did', async () => {
+    const r = await build(pair());
+    const plain = project(to3mf([{ name: 'x', parts: r.parts }], 'x'));
+    expect(plain.enable_support).toBeUndefined();
+    const p = project(to3mf([{ name: 'x', parts: r.parts }], 'x', { supports: true }));
+    expect(p.enable_support).toBe('1');
+    // Without this list Bambu Studio goes back to the preset, where supports are off.
+    expect(p.different_settings_to_system).toEqual(['enable_support', ...Array(r.parts.length + 1).fill('')]);
+    const d = pair();
+    const forward = { ...d, items: d.items.map((i, k) => ({ ...i, start: k * 5 })) };
+    expect(printSummary(d, r).settings.supports).toBe(false);
+    expect(printSummary(forward, await build(forward)).settings.supports).toBe(true);
+    expect(printSummary(forward, await build(forward)).changeAt).toBeNull();
+  });
+
   it('purges more when a dark colour is followed by a light one', async () => {
     const d = pair();
     const [dark, light] = ['#1B1B1F', '#F4EFE6'];

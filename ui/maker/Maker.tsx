@@ -180,10 +180,10 @@ export function Maker({ stored }: { stored: Stored | null }) {
                 if (typeInto) names.current?.focus();
               }}
             />
-            <ProductPanel design={design} onChange={maker.edit} />
+            <ProductPanel design={design} feet={preview?.feet ?? null} onChange={maker.edit} />
           </TabPanel>
           <TabPanel tab="font" chosen={tab}>
-            <FontPanel item={item} items={design.items} own={maker.fonts} onSelect={maker.select} onChange={(change) => maker.editItem(change)} onFont={maker.pickFont} onUpload={(file) => void maker.uploadFont(file)} />
+            <FontPanel item={item} design={design} supports={preview?.summary.settings.supports ?? false} own={maker.fonts} onSelect={maker.select} onChange={(change) => maker.editItem(change)} onFont={maker.pickFont} onUpload={(file) => void maker.uploadFont(file)} />
           </TabPanel>
           <TabPanel tab="color" chosen={tab}>
             <ColorPanel design={design} preview={preview} onChange={maker.edit} onItem={maker.editItem} />

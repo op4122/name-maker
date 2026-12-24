@@ -60,5 +60,9 @@ export function productSampleTests(fontId: string): void {
         expect(r.size.y, name).toBeCloseTo(before.size.y + d.product.foot.thickness - 0.5, 0);
       }
     });
+
+    it('stands every sample on small feet', async () => {
+      for (const text of Object.values(SAMPLE_TEXTS)) keepsWhole(await build(as(single(text, fontId, 40), 'stand', { foot: { style: 'feet', depth: 35 } })));
+    });
   });
 }

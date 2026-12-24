@@ -1,6 +1,8 @@
+import type { FootSpot } from '../../core/build.ts';
 import { RANGE, type Design, type Product } from '../../core/design.ts';
 import { fontById } from '../../core/fonts/catalog.ts';
-import { startOf, startProduct, STARTS, type StartId } from '../../core/products/start.ts';
+import { isRtl } from '../../core/text/bidi.ts';
+import { feetDepth, startOf, startProduct, STARTS, type StartId } from '../../core/products/start.ts';
 import type { PreviewItem } from '../../worker/protocol.ts';
 import { boxOf, pathOf, shapesOf, type Shape } from './draw.tsx';
 import { fontStyle } from './fontFace.ts';
@@ -89,8 +91,30 @@ export function ProductPicker({ design, built, onStart }: { design: Design; buil
   );
 }
 
+/** Every letter as a button, pressed if it has a foot. */
+function LetterFeet({ design, feet, onChange }: { design: Design; feet: FootSpot[]; onChange: (under: Product['foot']['under']) => void }) {
+  const w = useWords().stand;
+  const toggle = (spot: FootSpot): void =>
+    onChange(feet.filter((f) => (f === spot ? !f.on : f.on)).map(({ item, letter }) => ({ item, letter })));
+  return (
+    <fieldset className="field choice">
+      <legend>{w.under}</legend>
+      {design.items.map((item) => {
+        const own = feet.filter((f) => f.item === item.id);
+        return own.length > 0 && (
+          <div key={item.id} className="letters" dir={isRtl(item.text, item.direction) ? 'rtl' : 'ltr'}>
+            {own.map((f) => <button key={f.letter} type="button" aria-pressed={f.on} disabled={!f.free} onClick={() => toggle(f)}>{f.text}</button>)}
+          </div>
+        );
+      })}
+      {design.product.foot.under.length > 0 && <button type="button" onClick={() => onChange([])}>{w.auto}</button>}
+      <p className="hint">{w.underHint}</p>
+    </fieldset>
+  );
+}
+
 /** Settings of the ring or the foot. Nothing for a plain name. */
-export function ProductPanel({ design, onChange }: { design: Design; onChange: (change: (d: Design) => Design, key?: string) => void }) {
+export function ProductPanel({ design, feet, onChange }: { design: Design; feet: FootSpot[] | null; onChange: (change: (d: Design) => Design, key?: string) => void }) {
   const w = useWords();
   const { kind, ring, foot } = design.product;
   const setRing = (change: Partial<Product['ring']>): void =>
@@ -110,14 +134,15 @@ export function ProductPanel({ design, onChange }: { design: Design; onChange: (
   if (kind === 'stand') {
     return (
       <Section title={w.stand.title}>
-        <Choice label={w.stand.on} value={foot.style} options={[{ value: 'plate', label: w.stand.plate }, { value: 'flat', label: w.stand.flat }]} onChange={(style) => setFoot({ style })} />
-        {foot.style === 'plate' && (
+        <Choice label={w.stand.on} value={foot.style} options={(['plate', 'feet', 'flat'] as const).map((value) => ({ value, label: w.stand[value] }))} onChange={(style) => setFoot(style === 'feet' ? { style, depth: feetDepth(design) } : { style })} />
+        {foot.style === 'feet' && feet && <LetterFeet design={design} feet={feet} onChange={(under) => setFoot({ under })} />}
+        {foot.style !== 'flat' && (
           <>
-            <NumberField label={w.stand.depth} value={foot.depth} min={RANGE.footDepth[0]} max={RANGE.footDepth[1]} step={1} onChange={(depth) => setFoot({ depth })} />
-            <NumberField label={w.stand.height} value={foot.thickness} min={RANGE.footThickness[0]} max={10} step={0.5} onChange={(thickness) => setFoot({ thickness })} />
+            <NumberField label={foot.style === 'feet' ? w.stand.feetDepth : w.stand.depth} value={foot.depth} min={RANGE.footDepth[0]} max={RANGE.footDepth[1]} step={1} onChange={(depth) => setFoot({ depth })} />
+            <NumberField label={foot.style === 'feet' ? w.stand.feetHeight : w.stand.height} value={foot.thickness} min={RANGE.footThickness[0]} max={10} step={0.5} onChange={(thickness) => setFoot({ thickness })} />
           </>
         )}
-        <p className="hint">{w.stand.hint}</p>
+        <p className="hint">{foot.style === 'flat' ? w.stand.flatHint : w.stand.hint}</p>
       </Section>
     );
   }

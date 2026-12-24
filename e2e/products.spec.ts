@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { box, download, bytes, menu, model, open, ready, tab, type } from './helpers.ts';
 
 test.beforeEach(({ page }) => {
@@ -130,13 +131,89 @@ test('a stand says when it may fall over, and offers a deeper foot', async ({ pa
   await ready(page);
   await tab(page, 'Download');
   await expect(page.getByText('May fall over')).toBeVisible();
-  await page.getByRole('button', { name: /Use a \d+ mm foot/ }).click();
+  await page.getByRole('button', { name: /Use one wide foot, \d+ mm deep/ }).click();
   await ready(page);
   await expect(page.getByText('May fall over')).toBeHidden();
   await tab(page, 'Product');
   expect(await field(page, 'Foot depth')).toBeGreaterThan(8);
-  await page.getByRole('radio', { name: 'Its own flat edge' }).check({ force: true });
+  await page.getByRole('radio', { name: 'Its own edge' }).check({ force: true });
   await ready(page);
   expect((await size(page))[2]).toBeLessThan(15);
   await expect(model(page)).toBeVisible();
+});
+
+test('a stand can have small feet instead, under the letters that are tapped', async ({ page }) => {
+  await open(page);
+  await type(page, 'Ahmed');
+  await make(page, 'Name stand');
+  await page.getByRole('radio', { name: 'Small feet' }).check({ force: true });
+  await ready(page);
+  const letters = page.getByRole('group', { name: 'Feet under' }).locator('.letters button');
+  await expect(letters).toHaveText(['A', 'h', 'm', 'e', 'd']);
+  const on = page.getByRole('group', { name: 'Feet under' }).getByRole('button', { pressed: true });
+  await expect(on).toHaveText(['A', 'd']);
+  await letters.nth(2).click();
+  await ready(page);
+  await expect(on).toHaveText(['A', 'm', 'd']);
+
+  // With one foot left it would fall, and one click puts the feet right again.
+  await letters.nth(4).click();
+  await ready(page);
+  await letters.nth(2).click();
+  await ready(page);
+  await expect(on).toHaveText(['A']);
+  await tab(page, 'Download');
+  await expect(page.getByText('May fall over')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose the letters for me' }).click();
+  await ready(page);
+  await expect(page.getByText('May fall over')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
+  // The next name starts with feet that suit it.
+  await type(page, 'Leen');
+  await tab(page, 'Product');
+  await expect(on).toHaveText(['L', 'n']);
+});
+
+test('a name can start further forward, and the file then turns supports on', async ({ page }) => {
+  await open(page);
+  await type(page, 'Ahmed');
+  await tab(page, 'Font');
+  await expect(page.getByRole('spinbutton', { name: 'Starts at' })).toHaveCount(0);
+  await make(page, 'Big initial');
+  await tab(page, 'Font');
+  await page.getByRole('radio', { name: 'A', exact: true }).check({ force: true });
+  await page.getByRole('spinbutton', { name: 'Letter height' }).fill('20');
+  await page.getByRole('radio', { name: 'Ahmed', exact: true }).check({ force: true });
+  await page.getByRole('spinbutton', { name: 'Letter height' }).fill('6');
+  await ready(page);
+  await tab(page, 'Download');
+  await expect(page.getByText('None needed')).toBeVisible();
+
+  await tab(page, 'Font');
+  const start = page.getByRole('spinbutton', { name: 'Starts at' });
+  await start.fill('10');
+  await ready(page);
+  await expect(page.getByText(/starts in the air/)).toBeVisible();
+  // It can go as far as resting on the letter, and stays in one piece there.
+  await expect(start).toHaveAttribute('aria-valuemax', '23');
+  await start.fill('23');
+  await ready(page);
+  await tab(page, 'Download');
+  await expect(page.getByText('Needed. The 3MF turns them on.')).toBeVisible();
+  const settings = strFromU8(unzipSync(await bytes(await download(page, 'Download 3MF')))['Metadata/project_settings.config']!);
+  expect(JSON.parse(settings).enable_support).toBe('1');
+
+  // It is still taken hold of where it is seen.
+  await tab(page, 'Name');
+  await showPosition(page);
+  await names(page).nth(1).click();
+  const before = await place(page);
+  const frame = (await page.getByTestId('selection').boundingBox())!;
+  const at = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, at.y, { steps: 6 });
+  await page.mouse.up();
+  await ready(page);
+  expect((await place(page))[0]).toBeGreaterThan(before[0]! + 3);
 });

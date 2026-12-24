@@ -48,6 +48,10 @@ input:focus-visible + span {
   outline: 3px solid var(--saffron);
   outline-offset: 2px;
 }
+/* The unit beside a number is no control of its own. */
+.box input:focus-visible + span {
+  outline: none;
+}
 
 button {
   min-height: 40px;
@@ -567,6 +571,24 @@ legend {
   color: #fff;
 }
 /* Each word is its own box, so the browser cannot reorder them */
+/* The letters of a name, in its own reading order. */
+.letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 8px;
+}
+.letters button {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0 8px;
+  font-size: 1.15rem;
+}
+.letters button[aria-pressed='true'] {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
 .orders .segments {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));

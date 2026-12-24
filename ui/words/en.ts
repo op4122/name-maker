@@ -94,10 +94,17 @@ export const en = {
   stand: {
     title: 'Stand',
     on: 'Stands on',
-    plate: 'A foot',
-    flat: 'Its own flat edge',
+    plate: 'One wide foot',
+    feet: 'Small feet',
+    flat: 'Its own edge',
+    under: 'Feet under',
+    underHint: 'Tap a letter to add or remove its foot. A letter with something else below it cannot have one.',
+    auto: 'Choose for me',
+    flatHint: 'Cuts the lowest letters flat and adds nothing. Names with only one low letter need feet.',
     depth: 'Foot depth',
     height: 'Foot height',
+    feetDepth: 'Feet depth',
+    feetHeight: 'Feet height',
     hint: 'Prints lying on its back, then you stand it up.',
   },
 
@@ -105,6 +112,9 @@ export const en = {
     title: 'Font',
     size: 'Font size',
     height: 'Letter height',
+    begins: 'Starts at',
+    beginsHint: '0 is the back. Slide it forward and the name starts in front of the back, up to resting on the other name.',
+    inAir: 'Part of it starts in the air, so it prints on supports. The 3MF turns them on.',
     spacing: 'Spacing and direction',
     letterSpacing: 'Letter spacing',
     joined: 'Arabic letters that join stay joined.',
@@ -179,6 +189,7 @@ export const en = {
     wallsValue: (walls: number, infill: number): string => `${walls} walls, ${infill}% fill`,
     supports: 'Supports',
     noSupports: 'None needed',
+    needsSupports: 'Needed. The 3MF turns them on.',
     nozzles: `Too wide for both nozzles: the second one cannot reach the left ${bothNozzles.fromX} mm of the bed. Check which nozzle prints each colour in Bambu Studio.`,
     noTower: 'No room beside it for the tower that cleans the nozzle between colours. In Bambu Studio, move the tower or turn the prime tower off.',
     changeAt: (height: number): string => `One filament change at ${height} mm gives both colours.`,
@@ -189,7 +200,10 @@ export const en = {
     const { minStroke, minGap } = PRINT.limits;
     switch (w.kind) {
       case 'loose':
-        return { title: count(w.count, 'separate piece', 'separate pieces'), detail: 'Join them before downloading, or they print as loose bits.' };
+        return {
+          title: count(w.count, 'separate piece', 'separate pieces'),
+          detail: w.itemId ? `${text ? `"${text}"` : 'One name'} touches nothing where it starts. Start it further back.` : 'Join them before downloading, or they print as loose bits.',
+        };
       case 'missing':
         return { title: `${font ?? 'This font'} cannot draw ${w.chars.join(' ')}`, detail: 'Left out of the model.' };
       case 'thin':
@@ -222,8 +236,11 @@ export const en = {
         return `Raise one to ${fix.height} mm`;
       case 'place':
         return 'Move them apart';
+      case 'start':
+        return fix.start === 0 ? 'Start it at the back' : `Start it at ${fix.start} mm`;
       case 'foot':
-        return `Use a ${fix.depth} mm foot`;
+        if (fix.choose) return 'Choose the letters for me';
+        return fix.style === 'feet' ? `Use small feet, ${fix.depth} mm deep` : `Use one wide foot, ${fix.depth} mm deep`;
       case 'scale':
         return 'Shrink to fit';
     }

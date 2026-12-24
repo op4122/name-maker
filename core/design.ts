@@ -1,7 +1,7 @@
 import { fontById } from './fonts/catalog.ts';
 import { MAX_FONT_BYTES, ownFontId, type UploadedFont } from './fonts/own.ts';
 
-export const DESIGN_VERSION = 4;
+export const DESIGN_VERSION = 5;
 
 export type Align = 'start' | 'center' | 'end';
 export type TextDirection = 'auto' | 'rtl' | 'ltr';
@@ -23,6 +23,8 @@ export interface TextItem {
   x: number;
   y: number;
   rotation: number;
+  /** How far in front of the back it begins, and how far it reaches from there. */
+  start: number;
   height: number;
   letterSpacing: number;
   /** Multiple of the font's own line height. */
@@ -44,8 +46,14 @@ export type ProductKind = 'plain' | 'keychain' | 'stand';
 export interface Product {
   kind: ProductKind;
   ring: { place: 'top' | 'left' | 'right'; hole: number; wall: number };
-  /** A plate to stand on, or the design's own lower edge cut straight. */
-  foot: { style: 'plate' | 'flat'; depth: number; thickness: number };
+  /** One plate to stand on, small feet under some letters, or the letters' own lower edge cut straight. */
+  foot: { style: FootStyle; depth: number; thickness: number; under: LetterRef[] };
+}
+export type FootStyle = 'plate' | 'feet' | 'flat';
+/** A letter of an item, counted from 0 in reading order. An empty list lets the app choose. */
+export interface LetterRef {
+  item: string;
+  letter: number;
 }
 
 export interface Design {
@@ -82,6 +90,7 @@ export const RANGE = {
   size: [5, 400],
   position: [-1000, 1000],
   rotation: [-180, 180],
+  start: [0, 100],
   height: [0.4, 100],
   letterSpacing: [-20, 50],
   lineSpacing: [0.3, 4],
@@ -100,6 +109,7 @@ export const RANGE = {
 
 export const MAX_TEXT = 600;
 export const MAX_ITEMS = 20;
+export const MAX_FEET = 40;
 /** No design file can be larger than this, even full of uploaded fonts. */
 export const MAX_FILE_BYTES = MAX_ITEMS * MAX_FONT_BYTES * 1.4;
 
@@ -114,6 +124,7 @@ export function newItem(id: string): TextItem {
     x: 0,
     y: 0,
     rotation: 0,
+    start: 0,
     height: 4,
     letterSpacing: 0,
     lineSpacing: 1,
@@ -140,7 +151,7 @@ export function newDesign(): Design {
     product: {
       kind: 'plain',
       ring: { place: 'top', hole: 5.5, wall: 3 },
-      foot: { style: 'plate', depth: 30, thickness: 4 },
+      foot: { style: 'plate', depth: 30, thickness: 4, under: [] },
     },
     arrange: null,
   };
@@ -165,6 +176,15 @@ const UPGRADES: Record<number, (d: Json) => Json> = {
     product: { kind: 'plain', ring: { place: 'top', hole: 5.5, wall: 3 }, foot: { style: 'plate', depth: 30, thickness: 4 } },
     arrange: null,
   }),
+  // Version 5 lets a text begin in front of the back, and a stand have small feet.
+  4: (d) => {
+    const product = isObject(d.product) ? d.product : {};
+    return {
+      ...d,
+      items: (d.items as unknown[]).map((i) => (isObject(i) ? { ...i, start: 0 } : i)),
+      product: { ...product, foot: { ...(isObject(product.foot) ? product.foot : {}), under: [] } },
+    };
+  },
 };
 
 function num(v: unknown, fallback: number, [min, max]: readonly [number, number]): number {
@@ -215,6 +235,7 @@ function readItem(v: Json, id: string, own: UploadedFont[]): TextItem {
     x: num(v.x, d.x, RANGE.position),
     y: num(v.y, d.y, RANGE.position),
     rotation: num(v.rotation, d.rotation, RANGE.rotation),
+    start: num(v.start, d.start, RANGE.start),
     height: num(v.height, d.height, RANGE.height),
     letterSpacing: num(v.letterSpacing, d.letterSpacing, RANGE.letterSpacing),
     lineSpacing: num(v.lineSpacing, d.lineSpacing, RANGE.lineSpacing),
@@ -224,6 +245,14 @@ function readItem(v: Json, id: string, own: UploadedFont[]): TextItem {
     thicken: num(v.thicken, d.thicken, RANGE.thicken),
     fillGaps: v.fillGaps === true,
   };
+}
+
+function readFeet(v: unknown, items: TextItem[]): LetterRef[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter(isObject)
+    .slice(0, MAX_FEET)
+    .flatMap(({ item, letter }) => (items.some((i) => i.id === item) && Number.isInteger(letter) && (letter as number) >= 0 ? [{ item: item as string, letter: letter as number }] : []));
 }
 
 /** Turns any parsed JSON into a usable design, or throws a DesignError. */
@@ -290,9 +319,10 @@ export function readDesign(value: unknown): Design {
         wall: num(ring.wall, d.product.ring.wall, RANGE.ringWall),
       },
       foot: {
-        style: oneOf(foot.style, ['plate', 'flat'], d.product.foot.style),
+        style: oneOf(foot.style, ['plate', 'feet', 'flat'], d.product.foot.style),
         depth: num(foot.depth, d.product.foot.depth, RANGE.footDepth),
         thickness: num(foot.thickness, d.product.foot.thickness, RANGE.footThickness),
+        under: readFeet(foot.under, items),
       },
     },
     arrange: LAYOUTS.find((l) => l === v.arrange) ?? null,

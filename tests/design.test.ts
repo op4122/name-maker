@@ -66,6 +66,13 @@ describe('design file', () => {
     expect(d.items[0]!.x).toBe(0);
   });
 
+  it('keeps feet only under letters of its own texts', () => {
+    const d = newDesign();
+    const under = [{ item: 'a', letter: 2 }, { item: 'gone', letter: 0 }, { item: 'a', letter: -1 }, { item: 'a', letter: 0.5 }, 'junk'];
+    const read = parseDesign(JSON.stringify({ ...d, items: [newItem('a')], product: { ...d.product, foot: { ...d.product.foot, under } } }));
+    expect(read.product.foot.under).toEqual([{ item: 'a', letter: 2 }]);
+  });
+
   it('gives repeated item ids a new id', () => {
     const d = parseDesign(JSON.stringify({ ...newDesign(), items: [newItem('a'), newItem('a')] }));
     expect(new Set(d.items.map((i) => i.id)).size).toBe(2);
@@ -73,10 +80,16 @@ describe('design file', () => {
 });
 
 describe('links already sent', () => {
-  it.each([1, 2, 3, 4])('still open, exactly as they were made: version %i', (version) => {
+  it.each([1, 2, 3, 4, 5])('still open, exactly as they were made: version %i', (version) => {
     const read = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
     // Never regenerate these files. If this fails, links that people already have stopped working.
     expect(decodeLink(read(`link-v${version}.txt`).trim())).toEqual(parseDesign(read(`design-v${version}.json`)));
+  });
+
+  it('begin at the back and leave the feet to the app if they are older than those choices', () => {
+    const d = parseDesign(readFileSync(new URL('./fixtures/design-v4.json', import.meta.url), 'utf8'));
+    expect(d.items.map((i) => i.start)).toEqual(d.items.map(() => 0));
+    expect(d.product.foot.under).toEqual([]);
   });
 
   it('get the automatic number place if they are older than that choice', () => {

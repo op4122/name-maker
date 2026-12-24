@@ -23,20 +23,19 @@ function section(paths: Polygons): { area: number; x: number; y: number } {
   return twice === 0 ? { area: 0, x: 0, y: 0 } : { area: twice / 2, x: x / (3 * twice), y: y / (3 * twice) };
 }
 
-/** Centre of mass of layers standing on the bed, as if they were filled evenly. */
-export function massOf(layers: { paths: Polygons; top: number }[]): Mass {
-  const tops = [...new Set(layers.map((l) => l.top))].sort((a, b) => a - b);
+/** Centre of mass of layers, as if they were filled evenly. */
+export function massOf(layers: { paths: Polygons; top: number; bottom?: number }[]): Mass {
+  const levels = [...new Set(layers.flatMap((l) => [l.bottom ?? 0, l.top]))].sort((a, b) => a - b);
   const sum = { volume: 0, x: 0, y: 0, z: 0 };
-  let from = 0;
-  for (const to of tops) {
-    const { area, x, y } = section(union(layers.filter((l) => l.top >= to).flatMap((l) => l.paths)));
+  levels.slice(1).forEach((to, i) => {
+    const from = levels[i]!;
+    const { area, x, y } = section(union(layers.filter((l) => (l.bottom ?? 0) <= from && l.top >= to).flatMap((l) => l.paths)));
     const volume = area * (to - from);
     sum.volume += volume;
     sum.x += volume * x;
     sum.y += volume * y;
     sum.z += volume * ((from + to) / 2);
-    from = to;
-  }
+  });
   const { volume } = sum;
   return volume === 0 ? sum : { volume, x: sum.x / volume, y: sum.y / volume, z: sum.z / volume };
 }

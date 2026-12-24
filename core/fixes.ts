@@ -1,5 +1,5 @@
 import type { Placement } from './layout/suggest.ts';
-import { RANGE, type Design, type Hold, type LayoutId, type TextItem } from './design.ts';
+import { RANGE, type Design, type FootStyle, type Hold, type LayoutId, type TextItem } from './design.ts';
 
 /** A change the app can offer. Nothing is applied until the user chooses it. */
 export type Fix =
@@ -10,7 +10,8 @@ export type Fix =
   | { type: 'fill-gaps'; itemId: string }
   | { type: 'raise'; itemId: string; height: number }
   | { type: 'place'; layout: LayoutId; placements: Placement[] }
-  | { type: 'foot'; depth: number }
+  | { type: 'start'; itemId: string; start: number }
+  | { type: 'foot'; style: FootStyle; depth: number; choose?: boolean }
   | { type: 'scale'; factor: number };
 
 const tidy = (n: number): number => Math.round(n * 100) / 100;
@@ -35,18 +36,26 @@ export function applyFix(design: Design, fix: Fix): Design {
       return edit(fix.itemId, () => ({ fillGaps: true }));
     case 'raise':
       return edit(fix.itemId, () => ({ height: within(tidy(fix.height), RANGE.height) }));
-    case 'place':
+    case 'start':
+      return edit(fix.itemId, () => ({ start: within(tidy(fix.start), RANGE.start) }));
+    case 'place': {
+      // Texts that begin at their own depth also keep the height that goes with it.
+      const flat = design.items.every((i) => i.start === design.items[0]!.start);
       return {
         ...design,
         arrange: fix.layout,
         items: design.items.map((i) => {
           const to = fix.placements.find((p) => p.itemId === i.id);
           if (!to) return i;
-          return { ...i, x: within(to.x, RANGE.position), y: within(to.y, RANGE.position), rotation: to.rotation, height: within(to.height, RANGE.height) };
+          return { ...i, x: within(to.x, RANGE.position), y: within(to.y, RANGE.position), rotation: to.rotation, height: flat ? within(to.height, RANGE.height) : i.height };
         }),
       };
-    case 'foot':
-      return { ...design, product: { ...design.product, foot: { ...design.product.foot, style: 'plate', depth: within(fix.depth, RANGE.footDepth) } } };
+    }
+    case 'foot': {
+      const { foot } = design.product;
+      const under = fix.choose ? [] : foot.under;
+      return { ...design, product: { ...design.product, foot: { ...foot, style: fix.style, depth: within(fix.depth, RANGE.footDepth), under } } };
+    }
     case 'scale': {
       // Rounded down, so the result never ends up a hair too large.
       const by = (n: number): number => Math.floor(n * fix.factor * 100) / 100;

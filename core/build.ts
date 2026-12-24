@@ -7,13 +7,13 @@ import { narrowGaps, thickenNeeded, thinSpots } from './geom/checks.ts';
 import { areaOf, closeGaps, intersect, offset, regions, transform, union, type Polygons } from './geom/poly.ts';
 import { covered, hidesTooMuch } from './layout/cover.ts';
 import { suggestLayouts, type LayoutItem } from './layout/suggest.ts';
-import { assemble, type Shape } from './products/assemble.ts';
+import { assemble, tiersOf, type FootSpot, type Shape } from './products/assemble.ts';
 import { fuse, type MeshData, type Part } from './solid/fused.ts';
 import type { ManifoldLib } from './solid/manifold.ts';
 import { isRtl } from './text/bidi.ts';
-import { layoutItem } from './text/layout.ts';
+import { layoutItem, type Letter } from './text/layout.ts';
 
-export type { MeshData, Part };
+export type { FootSpot, MeshData, Part };
 
 export type WarningKind = 'missing' | 'loose' | 'thin' | 'gap' | 'same-height' | 'covered' | 'tips' | 'too-big';
 
@@ -48,6 +48,12 @@ export interface BuildResult {
   ring: { x: number; y: number } | null;
   /** Where a stand's floor is, and where its foot ends and the design begins. */
   foot: { floor: number; top: number } | null;
+  /** The letters of a design on small feet. */
+  feet: FootSpot[] | null;
+  /** True if part of it begins in the air, so it needs supports. */
+  overhang: boolean;
+  /** Where each item begins and ends above the bed, by id. */
+  levels: Record<string, { bottom: number; top: number }>;
 }
 
 export interface BuildContext {
@@ -60,6 +66,7 @@ export interface BuildContext {
 /** An item's outline around 0,0 and what is wrong with it. */
 interface ItemShape {
   paths: Polygons;
+  letters: Letter[];
   missing: string[];
   thin: Polygons;
   /** How much thicker it must be to have no thin strokes. */
@@ -73,7 +80,7 @@ async function shapeOf(item: TextItem, store: FontStore): Promise<ItemShape> {
   let paths = offset(text.paths, item.thicken);
   if (item.fillGaps) paths = closeGaps(paths, minGap);
   const thin = thinSpots(paths, minStroke);
-  return { paths, missing: text.missing, thin, thickenBy: thin.length > 0 ? thickenNeeded(paths, minStroke) : null, gaps: narrowGaps(paths, minGap) };
+  return { paths, letters: text.letters, missing: text.missing, thin, thickenBy: thin.length > 0 ? thickenNeeded(paths, minStroke) : null, gaps: narrowGaps(paths, minGap) };
 }
 
 const NOTHING: BuildResult = {
@@ -86,6 +93,9 @@ const NOTHING: BuildResult = {
   exportable: false,
   ring: null,
   foot: null,
+  feet: null,
+  overhang: false,
+  levels: {},
 };
 
 /** Turns a design into solids, and lists everything that could go wrong in the print. */
@@ -101,17 +111,22 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
   const shapes: Shape[] = [];
   const outlines: LayoutItem[] = [];
   const used = new Set<string>();
+  const drawn: { item: TextItem; shape: ItemShape }[] = [];
   for (const item of design.items) {
-    const { id: _id, x: _x, y: _y, rotation: _r, height: _h, color: _c, ...looks } = item;
+    const { id: _id, x: _x, y: _y, rotation: _r, start: _s, height: _h, color: _c, ...looks } = item;
     const key = JSON.stringify(looks);
     used.add(key);
     const shape = known.get(key) ?? (await shapeOf(item, store));
     known.set(key, shape);
-    const { paths, missing, thin, thickenBy, gaps } = shape;
-    if (missing.length > 0) warnMissing(item, missing, warn);
-    if (paths.length === 0) continue;
-
-    const z = base + item.height;
+    if (shape.missing.length > 0) warnMissing(item, shape.missing, warn);
+    if (shape.paths.length > 0) drawn.push({ item, shape });
+  }
+  // What begins furthest back lies on the bed.
+  const back = Math.min(...drawn.map((d) => d.item.start));
+  for (const { item, shape } of drawn) {
+    const { paths, letters, thin, thickenBy, gaps } = shape;
+    const bottom = item.start - back;
+    const z = bottom + base + item.height;
     const place = (p: Polygons): Polygons => transform(p, item.x, item.y, item.rotation);
 
     if (thin.length > 0) {
@@ -122,32 +137,36 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
       const fixes: Fix[] = [{ type: 'fill-gaps', itemId: item.id }];
       warn({ kind: 'gap', itemId: item.id, count: regions(gaps).length, spots: place(gaps), z, fixes });
     }
-    shapes.push({ item, paths: place(paths) });
+    shapes.push({ item, paths: place(paths), letters: letters.map((l) => ({ text: l.text, paths: place(l.paths) })), bottom, top: z });
     outlines.push({ id: item.id, paths, height: item.height, rtl: isRtl(item.text, item.direction) });
   }
   for (const key of known.keys()) if (!used.has(key)) known.delete(key);
   if (shapes.length === 0) return { ...NOTHING, warnings };
 
   // Lowest first: where items cross, the lower one keeps its body and the taller one rises from it.
-  shapes.sort((a, b) => a.item.height - b.item.height);
+  shapes.sort((a, b) => a.top - b.top);
+  const highest = shapes.at(-1)!.top;
   shapes.forEach((a, i) => {
     for (const b of shapes.slice(i + 1)) {
-      if (b.item.height - a.item.height >= minStep - 1e-9) continue;
+      if (b.top - a.top >= minStep - 1e-9) continue;
       const shared = intersect(a.paths, b.paths);
       if (areaOf(shared) < 0.5) continue;
-      const highest = shapes.at(-1)!.item.height;
       warn({
         kind: 'same-height',
         itemId: b.item.id,
         count: 1,
         spots: shared,
-        z: base + b.item.height,
-        fixes: [{ type: 'raise', itemId: b.item.id, height: highest + Math.max(1, minStep) }],
+        z: b.top,
+        fixes: [{ type: 'raise', itemId: b.item.id, height: b.item.height + highest - b.top + Math.max(1, minStep) }],
       });
     }
   });
 
-  const standing = shapes.map(({ item, paths }) => ({ paths, height: item.height }));
+  const tiers = tiersOf(design, shapes);
+  const standing = shapes.map(({ paths, top, bottom, letters }) => {
+    const { body, layers } = tiers.find((t) => t.bottom === bottom)!;
+    return { paths, height: top, lone: letters.length === 1, ...(bottom > 0 && { plate: { paths: body, height: Math.min(...layers.map((l) => l.top)) } }) };
+  });
   for (const cover of covered(standing).filter((c) => hidesTooMuch(c))) {
     const best = suggestLayouts(outlines)[0];
     warn({
@@ -155,25 +174,27 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
       itemId: shapes[cover.index]!.item.id,
       count: Math.round(100 * cover.share),
       spots: cover.spots,
-      z: base + shapes.at(-1)!.item.height,
+      z: highest,
       fixes: best ? [{ type: 'place', layout: best.id, placements: best.placements }] : [],
     });
   }
 
-  const footprint = union(shapes.flatMap((s) => s.paths));
-  const { layers, ring, foot, tips } = assemble(design, shapes, footprint, base);
-  if (tips) warn({ kind: 'tips', count: Math.round(tips.angle), fixes: tips.depth ? [{ type: 'foot', depth: tips.depth }] : [] });
+  const { layers, ring, foot, tips, feet, adrift, overhang } = assemble(design, tiers);
+  if (tips) warn({ kind: 'tips', count: Math.round(tips.angle), fixes: tips.fixes.map((f) => ({ type: 'foot', ...f })) });
 
   const fused = fuse(manifold, layers);
   if (fused.pieces !== 1) {
-    const loose = regions(footprint).sort((a, b) => areaOf(b) - areaOf(a));
+    const loose = regions(union(shapes.flatMap((s) => s.paths))).sort((a, b) => areaOf(b) - areaOf(a));
+    // A text in the air first has to come back to what is behind it. Anything else is joined on its own level.
+    const closer = adrift.flatMap((a) => a.shapes.map(({ item }): Fix => ({ type: 'start', itemId: item.id, start: back + a.start })));
     warn({
       kind: 'loose',
       level: 'error',
+      itemId: closer.length > 0 ? adrift[0]!.shapes[0]!.item.id : null,
       count: fused.pieces,
-      spots: loose.slice(1).flat(),
-      z: base + shapes.at(-1)!.item.height,
-      fixes: (['backing', 'bridges'] as const).filter((h) => h !== design.hold).map((hold) => ({ type: 'hold', hold })),
+      spots: adrift.length > 0 ? adrift.flatMap((a) => a.shapes.flatMap((s) => s.paths)) : loose.slice(1).flat(),
+      z: highest,
+      fixes: closer.length > 0 ? closer : (['backing', 'bridges'] as const).filter((h) => h !== design.hold).map((hold) => ({ type: 'hold', hold })),
     });
   }
 
@@ -195,6 +216,9 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
     exportable: fused.pieces === 1,
     ring,
     foot,
+    feet,
+    overhang,
+    levels: Object.fromEntries(shapes.map(({ item, bottom, top }) => [item.id, { bottom, top }])),
   };
 }
 

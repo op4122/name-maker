@@ -41,7 +41,7 @@ async function build(design: Design): Promise<BuildResult> {
 /** Suggestions depend on the shapes of the names, not on where they are, so dragging reuses them. */
 let suggested: { key: string; layouts: Layout[] } | null = null;
 function layoutsFor(design: Design, outlines: LayoutItem[]): Layout[] {
-  const key = JSON.stringify([outlines.find((o) => o.paths.length > 0)?.height, design.items.map(({ x: _x, y: _y, rotation: _r, color: _c, height: _h, ...shape }) => shape)]);
+  const key = JSON.stringify([outlines.find((o) => o.paths.length > 0)?.height, design.items.map(({ x: _x, y: _y, rotation: _r, color: _c, start: _s, height: _h, ...shape }) => shape)]);
   if (suggested?.key !== key) suggested = { key, layouts: suggestLayouts(outlines) };
   return suggested.layouts;
 }
@@ -64,13 +64,13 @@ async function preview(design: Design): Promise<Preview> {
     warnings: result.warnings.map(({ spots: _, ...rest }) => rest),
     spots,
     exportable: result.exportable,
-    items: result.outlines.map(({ id, paths, height }) => {
+    items: result.outlines.map(({ id, paths }) => {
       const { x, y, rotation, size } = design.items.find((i) => i.id === id)!;
-      const top = (design.hold === 'backing' ? design.backing.thickness : 0) + height;
-      return { id, paths: simplifyPathsD(paths, 0.15, true), box: boundsOf(paths)!, top, x, y, rotation, size };
+      return { id, paths: simplifyPathsD(paths, 0.15, true), box: boundsOf(paths)!, top: result.levels[id]!.top, x, y, rotation, size };
     }),
     layouts: layoutsFor(design, result.outlines),
     floor: result.foot?.floor ?? null,
+    feet: result.feet,
     summary: printSummary(design, result),
   };
 }
@@ -83,6 +83,6 @@ export async function answer(request: Request): Promise<Response> {
   if (request.type === 'font') return { id: request.id, ok: true, type: 'font', font: readUpload(request.name, request.bytes) };
   const result = await build(request.design);
   if (!result.exportable || !result.solid) throw new Error('This design cannot be exported yet');
-  const bytes = request.kind === 'stl' ? toStl(result.solid) : to3mf([{ name: request.title, parts: result.parts }], request.title);
+  const bytes = request.kind === 'stl' ? toStl(result.solid) : to3mf([{ name: request.title, parts: result.parts }], request.title, { supports: result.overhang });
   return { id: request.id, ok: true, type: 'file', bytes };
 }

@@ -39,9 +39,9 @@ export const PRINT = {
     minGap: 0.4,
     /** Overlapping items need at least this height difference to read apart. */
     minStep: 0.6,
-    /** A name warns when taller ones hide more than this part of it, */
+    /** A name of several letters warns when taller ones hide more than this part of it, */
     maxCovered: 0.3,
-    /** or more than this part of any separate piece, such as a dot. */
+    /** and any text when they hide more than this part of a separate piece, such as a dot. */
     maxPieceCovered: 0.5,
     /** Degrees a stand can lean, by calculation, before it warns that it may fall over. */
     minTipAngle: 8,

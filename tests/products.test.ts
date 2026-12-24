@@ -35,6 +35,13 @@ describe('centre of mass', () => {
     expect(m.z).toBeCloseTo((200 * 1 + 100 * 3) / 300);
   });
 
+  it('counts a layer only from where it begins', () => {
+    const m = massOf([{ paths: box(0, 0, 10, 10), top: 2 }, { paths: box(20, 0, 10, 10), bottom: 4, top: 8 }]);
+    expect(m.volume).toBeCloseTo(600);
+    expect(m.x).toBeCloseTo((200 * 5 + 400 * 25) / 600);
+    expect(m.z).toBeCloseTo((200 * 1 + 400 * 6) / 600);
+  });
+
   it('leaves holes empty', () => {
     const hole = box(6, 0, 4, 10).map((p) => [...p].reverse());
     expect(massOf([{ paths: [...box(0, 0, 10, 10), ...hole], top: 1 }]).x).toBeCloseTo(3);
@@ -117,6 +124,16 @@ describe('stand', () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(3);
   });
 
+  it('stands on the letters themselves when cut flat, not on the thin backing alone', async () => {
+    const d = as({ ...single('Ahmed', 'poppins', 60), items: [{ ...newItem('t1'), text: 'Ahmed', fontId: 'poppins', size: 60, height: 25 }] }, 'stand', { foot: { style: 'flat' } });
+    const r = await build(d);
+    keepsWhole(r);
+    const { positions } = r.solid!;
+    const onFloor = [...positions].filter((_, i) => i % 3 === 2 && Math.abs(positions[i - 1]! - r.foot!.floor) < 0.01);
+    expect(Math.max(...onFloor)).toBeCloseTo(r.size.z);
+    expect(r.warnings.map((w) => w.kind)).not.toContain('tips');
+  });
+
   it('warns when it would tip over, and the fix keeps it standing', async () => {
     const tall = as({ ...single('أ', 'cairo', 150), items: [{ ...newItem('a'), text: 'أحلام', size: 150, height: 2 }] }, 'stand', { foot: { depth: 8 } });
     const w = (await build(tall)).warnings.find((x) => x.kind === 'tips')!;
@@ -124,6 +141,192 @@ describe('stand', () => {
     const fixed = await build(applyFix(tall, w.fixes[0]!));
     expect(fixed.warnings.map((x) => x.kind)).not.toContain('tips');
     keepsWhole(fixed);
+  });
+});
+
+describe('small feet', () => {
+  const onFeet = (d: Design, under: Design['product']['foot']['under'] = []): Design => as(d, 'stand', { foot: { style: 'feet', depth: 35, under } });
+  const lettersOn = (r: BuildResult): string => r.feet!.filter((f) => f.on).map((f) => f.text).join('');
+
+  it('go under two letters far apart, and leave the rest of the edge free', async () => {
+    const r = await build(onFeet(single('Ahmed', 'poppins', 48)));
+    keepsWhole(r);
+    expect(r.feet!.map((f) => f.text).join('')).toBe('Ahmed');
+    expect(lettersOn(r)).toBe('Ad');
+    expect(r.warnings.map((w) => w.kind)).not.toContain('tips');
+    // Both legs of the A and the d. In between there is nothing at the floor.
+    const { positions, indices } = r.solid!;
+    const { floor } = r.foot!;
+    const under: [number, number][] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const at = [0, 1, 2].map((k) => indices[i + k]! * 3);
+      if (at.every((p) => Math.abs(positions[p + 1]! - floor) < 1e-3)) under.push([Math.min(...at.map((p) => positions[p]!)), Math.max(...at.map((p) => positions[p]!))]);
+    }
+    const pads = [...new Set(under.map(([a]) => a.toFixed(1)))];
+    expect(pads).toHaveLength(3);
+    expect(Math.max(...under.map(([a, b]) => b - a))).toBeLessThan(25);
+  });
+
+  it('go where they are asked to, in reading order for Arabic too', async () => {
+    const d = single('منصور', 'cairo', 48);
+    const [item] = d.items;
+    const r = await build(onFeet(d, [0, 2, 4].map((letter) => ({ item: item!.id, letter }))));
+    keepsWhole(r);
+    expect(r.feet!.map((f) => f.text)).toEqual(['م', 'ن', 'ص', 'و', 'ر']);
+    expect(lettersOn(r)).toBe('مصر');
+  });
+
+  it('never cover a letter, and never take its colour', async () => {
+    for (const [text, font] of [['بيان', 'cairo'], ['أحلام', 'amiri'], ['Yousef', 'pacifico']] as const) {
+      const d = onFeet(single(text, font, 48));
+      const r = await build(d);
+      const plain = await build(as(d, 'plain'));
+      const ink = (x: BuildResult) => x.parts.find((p) => p.color === d.items[0]!.color)!.mesh;
+      expect(measure(ink(r)).minY, text).toBeCloseTo(measure(ink(plain)).minY, 3);
+      expect(r.foot!.top, text).toBeLessThan(measure(ink(r)).minY + 0.6);
+    }
+  });
+
+  it('always include the lowest letter, which would hover just above the floor otherwise', async () => {
+    const d: Design = {
+      ...newDesign(),
+      items: [
+        { ...newItem('t1'), text: 'أ', size: 110, height: 20 },
+        { ...newItem('t2'), text: 'أحمد', size: 38, height: 10, y: 10, color: '#D9A441' },
+      ],
+    };
+    const r = await build(onFeet(d));
+    keepsWhole(r);
+    expect(r.feet!.filter((f) => f.on).map((f) => `${f.item} ${f.text}`).sort()).toEqual(['t1 أ', 't2 أ', 't2 د']);
+    expect(r.warnings.map((w) => w.kind)).not.toContain('tips');
+  });
+
+  it('cannot go under a letter that has another name below it', async () => {
+    const [top, below] = [{ ...newItem('t1'), text: 'لين', y: 30 }, { ...newItem('t2'), text: 'Abdulrahman', height: 6 }];
+    const r = await build(onFeet({ ...newDesign(), items: [top, below] }));
+    expect(r.feet!.filter((f) => f.item === 't1').some((f) => f.free)).toBe(false);
+    expect(r.feet!.filter((f) => f.item === 't2').every((f) => f.free)).toBe(true);
+    keepsWhole(r);
+  });
+
+  it('warn when the chosen letters are all on one side, and offer to choose better ones', async () => {
+    const d = onFeet(single('Ahmed', 'poppins', 48), [{ item: 'a', letter: 0 }]);
+    const w = (await build(d)).warnings.find((x) => x.kind === 'tips')!;
+    const choose = w.fixes.find((f) => f.type === 'foot' && f.choose)!;
+    const fixed = applyFix(d, choose);
+    expect(fixed.product.foot.under).toEqual([]);
+    expect((await build(fixed)).warnings.map((x) => x.kind)).not.toContain('tips');
+  });
+
+  it('are offered when a flat edge is not enough, and everything offered helps', async () => {
+    for (const [text, font] of [['منصور', 'cairo'], ['أحلام', 'arefruqaa'], ['Yousef', 'pacifico']] as const) {
+      const d = as(single(text, font, 48), 'stand', { foot: { style: 'flat' } });
+      const w = (await build(d)).warnings.find((x) => x.kind === 'tips')!;
+      expect(w.fixes.map((f) => f.type === 'foot' && f.style), text).toEqual(['feet', 'plate']);
+      for (const f of w.fixes) expect((await build(applyFix(d, f))).warnings.map((x) => x.kind), text).not.toContain('tips');
+    }
+  });
+
+  it('go back to automatic when their name is retyped, but not when another one is', () => {
+    const d = onFeet({ ...newDesign(), items: [{ ...newItem('t1'), text: 'Leen' }, { ...newItem('t2'), text: 'لين' }] }, [{ item: 't1', letter: 1 }]);
+    expect(retype(d, 't1', 'Lea').product.foot.under).toEqual([]);
+    expect(retype(d, 't2', 'لينا').product.foot.under).toEqual([{ item: 't1', letter: 1 }]);
+  });
+});
+
+describe('where a name starts', () => {
+  /** A deep letter with a name across it, on a 3 mm backing. The letter ends at 23 mm. */
+  const across = (start: number, more: Partial<Design> = {}): Design => ({
+    ...newDesign(),
+    backing: { ...newDesign().backing, thickness: 3 },
+    items: [
+      { ...newItem('t1'), text: 'A', fontId: 'poppins', size: 110, height: 20, color: '#D9A441' },
+      { ...newItem('t2'), text: 'Ahmed', fontId: 'poppins', size: 38, height: 10, start, y: -8 },
+    ],
+    ...more,
+  });
+  const nameOf = (r: BuildResult, d: Design) => r.parts.find((p) => p.color === d.items[1]!.color)!.mesh.positions;
+  const range = (p: Float32Array): [number, number] => {
+    const z = [...p].filter((_, i) => i % 3 === 2);
+    return [Math.min(...z), Math.max(...z)];
+  };
+
+  it('is as far from the back as asked, on a backing of its own', async () => {
+    for (const start of [12, 23]) {
+      const d = across(start);
+      const r = await build(d);
+      keepsWhole(r);
+      const [from, to] = range(nameOf(r, d));
+      expect(from).toBeCloseTo(start + 3, 3);
+      expect(to).toBeCloseTo(start + 13, 3);
+      expect(r.levels.t2).toEqual({ bottom: start, top: start + 13 });
+    }
+  });
+
+  it.each(['plain', 'keychain', 'stand'] as const)('keeps a %s one closed piece with every way to hold it together', async (kind) => {
+    for (const hold of ['backing', 'bridges'] as const) {
+      for (const show of [false, true]) {
+        for (const style of kind === 'stand' ? (['plate', 'feet', 'flat'] as const) : (['plate'] as const)) {
+          const d = across(9, { hold, outline: { ...newDesign().outline, show } });
+          keepsWhole(await build(as(d, kind, { foot: { style, depth: 40 } })));
+        }
+      }
+    }
+  });
+
+  it('counts from the text that lies furthest back, so nothing ever floats above the bed', async () => {
+    const one = single('منصور');
+    const r = await build({ ...one, items: one.items.map((i) => ({ ...i, start: 7 })) });
+    keepsWhole(r);
+    expect(r.size.z).toBeCloseTo((await build(one)).size.z);
+    expect(r.overhang).toBe(false);
+  });
+
+  it('needs supports only when part of it begins in the air', async () => {
+    expect((await build(across(0))).overhang).toBe(false);
+    expect((await build(across(12))).overhang).toBe(true);
+    const inside = across(20, { hold: 'none' });
+    inside.items[0] = { ...inside.items[0]!, text: 'I', size: 300 };
+    inside.items[1] = { ...inside.items[1]!, text: 'l', size: 20 };
+    const r = await build(inside);
+    keepsWhole(r);
+    expect(r.overhang).toBe(false);
+  });
+
+  it('cannot be out of reach: it says so, and brings the name back', async () => {
+    const d = across(30);
+    const r = await build(d);
+    expect(r.exportable).toBe(false);
+    const w = r.warnings.find((x) => x.kind === 'loose')!;
+    expect(w.fixes).toEqual([{ type: 'start', itemId: 't2', start: 23 }]);
+    keepsWhole(await build(applyFix(d, w.fixes[0]!)));
+    // Moved off the letter, it can only start at the back.
+    const beside = across(12);
+    beside.items[1] = { ...beside.items[1]!, x: 200 };
+    expect((await build(beside)).warnings.find((x) => x.kind === 'loose')!.fixes).toEqual([{ type: 'start', itemId: 't2', start: 0 }]);
+  });
+
+  it('can lie right on top of a big letter, which stays easy to read', async () => {
+    for (const [letter, name, font] of [['A', 'Ahmed', 'poppins'], ['و', 'وليد', 'cairo']] as const) {
+      const d = across(23);
+      d.items = [{ ...d.items[0]!, text: letter, fontId: font }, { ...d.items[1]!, text: name, fontId: font }];
+      expect((await build(d)).warnings.map((w) => w.kind), name).toEqual([]);
+      // Over a whole name the same would hide too much.
+      d.items = [{ ...d.items[0]!, text: 'Noor', fontId: 'poppins', size: 60 }, d.items[1]!];
+      expect((await build(d)).warnings.map((w) => w.kind), name).toContain('covered');
+    }
+  });
+
+  it('counts what its backing hides', async () => {
+    const hidden = async (start: number): Promise<number> => (await build(across(start, { backing: { ...newDesign().backing, thickness: 3, margin: 12 } }))).warnings.find((w) => w.kind === 'covered')?.count ?? 0;
+    expect(await hidden(23)).toBeGreaterThan(await hidden(0));
+  });
+
+  it('stays when names are moved into a layout, and goes back to 0 with a new product', () => {
+    const d = across(12);
+    const moved = applyFix(d, { type: 'place', layout: 'row', placements: d.items.map((i) => ({ itemId: i.id, x: 1, y: 2, rotation: 0, height: 4 })) });
+    expect(moved.items.map((i) => [i.start, i.height])).toEqual([[0, 20], [12, 10]]);
+    expect(startProduct(d, 'keychain').design.items.every((i) => i.start === 0)).toBe(true);
   });
 });
 
@@ -186,7 +389,7 @@ describe('product starts', () => {
     const placed = follow(design, suggestLayouts((await build(design)).outlines));
     for (const hold of ['backing', 'bridges'] as const) {
       for (const show of [false, true]) {
-        for (const style of id === 'keychain' ? (['plate'] as const) : (['plate', 'flat'] as const)) {
+        for (const style of id === 'keychain' ? (['plate'] as const) : (['plate', 'feet', 'flat'] as const)) {
           const r = await build({ ...placed, hold, outline: { ...placed.outline, show }, product: { ...placed.product, foot: { ...placed.product.foot, style } } });
           keepsWhole(r);
           expect(r.parts.some((p) => p.color === placed.outline.color), `${hold} ${show} ${style}`).toBe(show);

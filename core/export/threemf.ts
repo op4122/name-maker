@@ -60,9 +60,9 @@ function meshXml({ positions, indices }: MeshData): string {
  * loaded per colour, and each part set to its filament. A plain 3MF is not enough. Bambu Studio
  * calls it "not from Bambu Lab" and asks the user to match the colours, and one wrong click there
  * leaves a single colour. The Application line is that compatibility mark, so the Description
- * says what really made the file. The colours are also stored the standard way, for other programs.
+ * says what really made the file. `supports` turns them on for parts that begin in the air. The colours are also stored the standard way, for other programs.
  */
-export function to3mf(objects: ExportObject[], title: string): Uint8Array {
+export function to3mf(objects: ExportObject[], title: string, { supports = false } = {}): Uint8Array {
   const colors = [...new Set(objects.flatMap((o) => o.parts.map((p) => p.color)))];
   const COLORS_ID = 1;
   let nextId = 2;
@@ -123,7 +123,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
         '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
     ),
     '3D/3dmodel.model': strToU8(model),
-    'Metadata/project_settings.config': strToU8(projectSettings(colors, start.tower)),
+    'Metadata/project_settings.config': strToU8(projectSettings(colors, start.tower, supports)),
     'Metadata/model_settings.config': strToU8(`${head}<config>${settings.join('')}</config>`),
   };
   return zipSync(files, { level: 6 });

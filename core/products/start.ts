@@ -27,7 +27,7 @@ function resized(items: TextItem[], largest: number): TextItem[] {
 /** Gives the lowest item one height and each higher one a step more, keeping their order. */
 function stepped(items: TextItem[], lowest: number, step: number): TextItem[] {
   const levels = [...new Set(items.map((i) => i.height))].sort((a, b) => a - b);
-  return items.map((i) => ({ ...i, height: tidy(lowest + step * levels.indexOf(i.height)) }));
+  return items.map((i) => ({ ...i, start: 0, height: tidy(lowest + step * levels.indexOf(i.height)) }));
 }
 
 const OTHER_COLORS = ['#D9A441', '#1F4E5F', '#C62F3B', '#6B4FA0'];
@@ -65,7 +65,8 @@ export function startProduct(design: Design, id: StartId): Start {
     items: made,
     hold: 'backing',
     backing: { ...design.backing, margin, thickness },
-    product: { ...design.product, kind, foot: { ...design.product.foot, style: 'plate', depth } },
+    // Whoever chose small feet does not want the plate back with every new product.
+    product: { ...design.product, kind, foot: { ...design.product.foot, style: design.product.foot.style === 'feet' ? 'feet' : 'plate', depth, under: [] } },
     arrange: made.length > 1 && design.arrange !== 'across' ? design.arrange : null,
   });
 
@@ -86,8 +87,8 @@ export function startProduct(design: Design, id: StartId): Start {
       const [back, front] = swap ? [second, first] : [first, second];
       const [arabicBack, arabicFront] = swap ? [arabicSecond, arabicFirst] : [arabicFirst, arabicSecond];
       const pair = [
-        { ...back, fontId: fontFor(back, arabicBack, arabicBack ? 'arefruqaa' : 'pacifico'), size: 76, height: 5, x: 0, y: 0, rotation: 0 },
-        { ...front, fontId: fontFor(front, arabicFront, arabicFront ? 'arefruqaa' : 'pacifico'), size: 38, height: 7, x: 0, y: -34, rotation: 0 },
+        { ...back, fontId: fontFor(back, arabicBack, arabicBack ? 'arefruqaa' : 'pacifico'), size: 76, start: 0, height: 5, x: 0, y: 0, rotation: 0 },
+        { ...front, fontId: fontFor(front, arabicFront, arabicFront ? 'arefruqaa' : 'pacifico'), size: 38, start: 0, height: 7, x: 0, y: -34, rotation: 0 },
       ];
       if (back.color === front.color) pair[1]!.color = differentFrom(back.color);
       const made = make([...pair, ...items.slice(2)], 'stand', 3, 3, 45);
@@ -99,7 +100,7 @@ export function startProduct(design: Design, id: StartId): Start {
       const name = names[0]!;
       const letter = own ? items[0]! : { ...fresh(), text: initialOf(name.text), fontId: name.fontId, color: differentFrom(name.color) };
       const made = make(
-        [{ ...letter, size: 110, height: 5, x: 0, y: 0, rotation: 0 }, ...names.map((n, k) => ({ ...n, size: 38, height: tidy(7 + 1.6 * k), x: 0, y: -10 - 34 * k, rotation: 0 }))],
+        [{ ...letter, size: 110, start: 0, height: 5, x: 0, y: 0, rotation: 0 }, ...names.map((n, k) => ({ ...n, size: 38, start: 0, height: tidy(7 + 1.6 * k), x: 0, y: -10 - 34 * k, rotation: 0 }))],
         'stand', 3, 3, 50,
       );
       return { design: { ...made, arrange: names.length === 1 ? 'across' : 'overlap' }, typeInto: isEmpty(name) ? name.id : null };
@@ -107,12 +108,23 @@ export function startProduct(design: Design, id: StartId): Start {
   }
 }
 
-/** Changes one text. A large initial follows its name for as long as the app arranges them. */
+/** Small feet end where the letters do. Thin letters need feet that reach further than that. */
+export function feetDepth(design: Design): number {
+  const base = design.hold === 'backing' ? design.backing.thickness : 0;
+  const drawn = design.items.filter((i) => i.text.trim() !== '');
+  const back = Math.min(...drawn.map((i) => i.start));
+  const front = Math.max(0, ...drawn.map((i) => i.start - back + base + i.height));
+  return front < 15 ? 35 : Math.min(RANGE.footDepth[1], Math.ceil(front));
+}
+
+/** Changes one text. Feet chosen for its old letters go back to automatic. A large initial follows its name for as long as the app arranges them. */
 export function retype(design: Design, id: string, text: string): Design {
   const [letter, name] = design.items;
   const follows = design.arrange === 'across' && name?.id === id && letter!.text === initialOf(name.text);
+  const { foot } = design.product;
   return {
     ...design,
+    product: foot.under.some((f) => f.item === id) ? { ...design.product, foot: { ...foot, under: [] } } : design.product,
     items: design.items.map((i) => (i.id === id ? { ...i, text } : follows && i === letter ? { ...i, text: initialOf(text) } : i)),
   };
 }
