@@ -1,7 +1,8 @@
 import lib3mf from '@3mfconsortium/lib3mf';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildDesign, type BuildResult } from '../core/build.ts';
+import { PRINT } from '../config/print.ts';
+import { buildDesign, type BuildResult, type Part } from '../core/build.ts';
 import type { Design } from '../core/design.ts';
 import { fileName } from '../core/export/names.ts';
 import { toStl } from '../core/export/stl.ts';
@@ -67,7 +68,75 @@ describe('3MF', () => {
     const settings = strFromU8(files['Metadata/model_settings.config']!);
     expect(settings.match(/<part /g)).toHaveLength(3);
     expect(settings.match(/key="extruder" value="[123]"/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(model).not.toContain('BambuStudio');
+  });
+
+  /** The settings Bambu Studio reads when it opens a file as one of its own projects. */
+  const project = (bytes: Uint8Array) => JSON.parse(strFromU8(unzipSync(bytes)['Metadata/project_settings.config']!)) as Record<string, string[]>;
+
+  it.each([['three colours', pair()], ['one colour', { ...single('أحلام'), hold: 'bridges' } as Design]])('opens in Bambu Studio as a project with %s loaded', async (_, design) => {
+    const r = await build(design);
+    const bytes = export3mf(r);
+    // Without this exact start Bambu Studio calls the file foreign, and can drop it to one colour.
+    expect(strFromU8(unzipSync(bytes)['3D/3dmodel.model']!)).toMatch(/<metadata name="Application">BambuStudio-\d\d\.\d\d\.\d\d\.\d\d<\/metadata>/);
+    // That start is only a compatibility mark, so the file also says where it really comes from.
+    expect(strFromU8(unzipSync(bytes)['3D/3dmodel.model']!)).toContain('<metadata name="Description">Made with Name Maker');
+    const p = project(bytes);
+    const colors = r.parts.map((part) => part.color);
+    expect(p.filament_colour).toEqual(colors);
+    const { studio } = PRINT.printer;
+    expect(p.printer_settings_id).toBe(studio.printer);
+    expect(p.print_settings_id).toBe(studio.process);
+    expect(p.filament_settings_id).toEqual(colors.map(() => studio.filament));
+    // Bambu Studio refuses or misreads the file when these lists have another length.
+    for (const key of ['filament_type', 'filament_diameter', 'filament_extruder_variant', 'filament_self_index']) expect(p[key], key).toHaveLength(colors.length);
+    for (const key of ['different_settings_to_system', 'inherits_group']) expect(p[key], key).toEqual(Array(colors.length + 2).fill(''));
+    // It must never carry printer commands or speeds: those come from the presets Studio has installed.
+    expect(Object.keys(p).filter((key) => /gcode|speed|temp|accel/.test(key))).toEqual([]);
+  });
+
+  it('purges more when a dark colour is followed by a light one', async () => {
+    const d = pair();
+    const [dark, light] = ['#1B1B1F', '#F4EFE6'];
+    const r = await build({ ...d, items: d.items.map((it, k) => ({ ...it, color: k ? light : dark })) });
+    const p = project(export3mf(r));
+    const n = p.filament_colour!.length;
+    const matrix = p.flush_volumes_matrix!.map(Number);
+    expect(matrix).toHaveLength(n * n * p.flush_multiplier!.length);
+    const volume = (from: string, to: string) => matrix[p.filament_colour!.indexOf(from) * n + p.filament_colour!.indexOf(to)]!;
+    expect(volume(dark, dark)).toBe(0);
+    expect(volume(light, dark)).toBeGreaterThanOrEqual(100);
+    expect(volume(dark, light)).toBeGreaterThan(volume(light, dark) * 2);
+    expect(Math.max(...matrix)).toBeLessThanOrEqual(900);
+  });
+
+  it.each([
+    ['a keychain', 65, 33],
+    ['a deep stand', 110, 190],
+    ['a long name', 230, 60],
+    ['a tall narrow design', 90, 230],
+  ])('puts the purge tower beside %s, where both nozzles reach', (_, width, depth) => {
+    const box = (color: string, z: number): Part => {
+      const [x, y] = [width, depth];
+      const positions = new Float32Array([0, 0, z, x, 0, z, x, y, z, 0, y, z, 0, 0, z + 2, x, 0, z + 2, x, y, z + 2, 0, y, z + 2]);
+      const indices = new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+      return { name: color, color, mesh: { positions, indices } } as unknown as Part;
+    };
+    const bytes = to3mf([{ name: 'box', parts: [box('#111111', 0), box('#EEEEEE', 2)] }], 'box');
+    const t = attr(strFromU8(unzipSync(bytes)['3D/3dmodel.model']!), 'transform')[0]!.split(' ').map(Number);
+    const model = { left: t[9]!, right: t[9]! + width, front: t[10]!, back: t[10]! + depth };
+    const p = project(bytes);
+    // Bambu Studio's tower is 35 wide and gets a brim, so keep 5 clear all round.
+    const [x, y] = [Number(p.wipe_tower_x![0]), Number(p.wipe_tower_y![0])];
+    const tower = { left: x - 5, right: x + 40, front: y - 5, back: y + 40 };
+    const { bed, bothNozzles } = PRINT.printer;
+    for (const area of [model, tower]) {
+      expect(area.left).toBeGreaterThanOrEqual(bothNozzles.fromX - 1e-3);
+      expect(area.right).toBeLessThanOrEqual(bothNozzles.toX + 1e-3);
+      expect(area.front).toBeGreaterThanOrEqual(0);
+      expect(area.back).toBeLessThanOrEqual(bed.y);
+    }
+    const apart = tower.left >= model.right || tower.right <= model.left || tower.front >= model.back || tower.back <= model.front;
+    expect(apart).toBe(true);
   });
 
   it('gives a shared colour one filament across objects', async () => {

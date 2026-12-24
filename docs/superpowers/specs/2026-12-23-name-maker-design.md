@@ -84,9 +84,16 @@ fix where one exists. Nothing changes until it is tapped.
 
 ## Export
 
-3MF as the request describes, with standard colour data plus the per-part
-filament data Bambu Studio uses **(my call; first thing to confirm by opening a
-stage 1 file in Bambu Studio)**. Also STL, PNG, design file and print summary.
+3MF as the request describes. Also STL, PNG, design file and print summary.
+
+The first files opened in Bambu Studio as one colour. Checked on 2026-12-24 in
+Bambu Studio 2.5.0 and in the source of 2.5.3 and 2.9.2: colours in a plain 3MF
+are only offered in a window, and skipping it gives one colour. So the file is
+now a Bambu Studio project: X2D selected, one PLA filament per colour, purge
+tower placed clear of the model within reach of both nozzles, and purge amounts
+by colour. In 2.5.0 with the X2D presets of 2.5.3 it opens without any question
+and slices. For slicing, that old version needed the H2D's printer commands,
+because it cannot read the X2D's. Not tried: Bambu Studio 2.9 itself, and a real print.
 
 ## Fit test
 

@@ -29,7 +29,7 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 ## Rules for models
 
 - Every exported solid is watertight. Every fused model is exactly one connected piece.
-- 3MF: a fused design is one object with a separate aligned part per colour. Interlocked and snap designs have one object per piece, laid out on the bed. Never name another program as the author of the file.
+- 3MF: a fused design is one object with a separate aligned part per colour. Interlocked and snap designs have one object per piece, laid out on the bed. It is marked as a Bambu Studio project and names the X2D presets, because Bambu Studio drops the colours of any other file unless the user matches them by hand. Its Description says that Name Maker made it. It never contains temperatures, speeds or printer commands: those come from the presets installed with Bambu Studio. After changing `core/export/studio.ts`, open a file in Bambu Studio again.
 - Fonts are full TTF files with open licences, never web subsets. Keep each licence next to its font.
 - Font upload is on the maker screen only. The customer screen shows only what the config approves, has no 3MF or STL export, and stays behind its config switch, off by default.
 - The maker screen cannot be locked, because the site has no server.

@@ -1,6 +1,8 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { PRINT } from '../../config/print.ts';
 import type { MeshData, Part } from '../build.ts';
+import { placeOnBed, type Box } from './bed.ts';
+import { projectSettings } from './studio.ts';
 
 export interface ExportObject {
   name: string;
@@ -22,30 +24,22 @@ function xml(text: string): string {
     .replaceAll('"', '&quot;');
 }
 
-/**
- * Where the middle of the whole layout goes on the bed. Several colours can use both nozzles,
- * so the layout moves off centre when that is what keeps it within reach of both.
- */
-function origin(objects: ExportObject[], colors: number): { x: number; y: number } {
-  const { bed, bothNozzles } = PRINT.printer;
-  let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+/** The space the whole layout takes up, before it is placed on the bed. */
+function boundsOf(objects: ExportObject[]): Box {
+  const box: Box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
   for (const { parts, x = 0, y = 0 } of objects) {
     for (const { mesh } of parts) {
       for (let i = 0; i < mesh.positions.length; i += 3) {
-        minX = Math.min(minX, mesh.positions[i]! + x);
-        maxX = Math.max(maxX, mesh.positions[i]! + x);
-        minY = Math.min(minY, mesh.positions[i + 1]! + y);
-        maxY = Math.max(maxY, mesh.positions[i + 1]! + y);
+        box.minX = Math.min(box.minX, mesh.positions[i]! + x);
+        box.maxX = Math.max(box.maxX, mesh.positions[i]! + x);
+        box.minY = Math.min(box.minY, mesh.positions[i + 1]! + y);
+        box.maxY = Math.max(box.maxY, mesh.positions[i + 1]! + y);
       }
     }
   }
-  const width = maxX - minX;
-  let left = (bed.x - width) / 2;
-  if (colors > 1 && width <= bothNozzles.toX - bothNozzles.fromX) {
-    left = Math.min(Math.max(left, bothNozzles.fromX), bothNozzles.toX - width);
-  }
-  return { x: left - minX, y: (bed.y - minY - maxY) / 2 };
+  return box;
 }
+
 const n = (value: number): string => String(+value.toFixed(5));
 
 function meshXml({ positions, indices }: MeshData): string {
@@ -62,9 +56,11 @@ function meshXml({ positions, indices }: MeshData): string {
 }
 
 /**
- * Writes a standard 3MF. Colours are stored twice: as standard 3MF colours, which Bambu Studio
- * matches to filaments when it opens the file, and as a filament number for each part, which
- * Bambu Studio versions without that step read instead.
+ * Writes a 3MF that Bambu Studio opens as one of its own projects: the X2D selected, one filament
+ * loaded per colour, and each part set to its filament. A plain 3MF is not enough. Bambu Studio
+ * calls it "not from Bambu Lab" and asks the user to match the colours, and one wrong click there
+ * leaves a single colour. The Application line is that compatibility mark, so the Description
+ * says what really made the file. The colours are also stored the standard way, for other programs.
  */
 export function to3mf(objects: ExportObject[], title: string): Uint8Array {
   const colors = [...new Set(objects.flatMap((o) => o.parts.map((p) => p.color)))];
@@ -73,7 +69,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
   const resources: string[] = [];
   const items: string[] = [];
   const settings: string[] = [];
-  const start = origin(objects, colors.length);
+  const start = placeOnBed(boundsOf(objects), colors.length);
 
   for (const object of objects) {
     const ids = object.parts.map((part) => {
@@ -109,7 +105,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
     head +
     '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"' +
     ' xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">' +
-    `<metadata name="Title">${xml(title)}</metadata><metadata name="Application">Name Maker</metadata>` +
+    `<metadata name="Title">${xml(title)}</metadata><metadata name="Description">Made with Name Maker</metadata><metadata name="Application">BambuStudio-${PRINT.printer.studio.version}</metadata>` +
     `<resources><m:colorgroup id="${COLORS_ID}">${colors.map((c) => `<m:color color="${c}FF"/>`).join('')}</m:colorgroup>` +
     `${resources.join('')}</resources><build>${items.join('')}</build></model>`;
 
@@ -127,6 +123,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
         '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
     ),
     '3D/3dmodel.model': strToU8(model),
+    'Metadata/project_settings.config': strToU8(projectSettings(colors, start.tower)),
     'Metadata/model_settings.config': strToU8(`${head}<config>${settings.join('')}</config>`),
   };
   return zipSync(files, { level: 6 });
