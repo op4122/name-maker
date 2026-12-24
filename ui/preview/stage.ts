@@ -9,6 +9,10 @@ const SAFFRON = 0xf2a900;
 const ERROR = 0xd12f3f;
 const BED = 0x55607a;
 
+export type View = 'angle' | 'top' | 'standing';
+/** From the model towards the camera. */
+const TOWARDS: Record<View, [number, number, number]> = { angle: [0, -0.62, 0.86], top: [0, -0.0001, 1], standing: [0.16, -1, 0.24] };
+
 export interface DimensionLabel {
   text: string;
   x: number;
@@ -34,6 +38,10 @@ export class Stage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(32, 1, 1, 6000);
   private readonly controls: OrbitControls;
+  private readonly sky = new THREE.HemisphereLight(0xffffff, 0x9aa3bd, 1.7);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  /** Holds everything measured in the model's own directions. Turned up when it stands. */
+  private readonly world = new THREE.Group();
   private readonly model = new THREE.Group();
   private readonly spots = new THREE.Group();
   private readonly dimensions = new THREE.Group();
@@ -43,7 +51,9 @@ export class Stage {
   private anchors: { text: string; at: THREE.Vector3; side: DimensionLabel['side'] }[] = [];
   private frame = 0;
   private moved = false;
-  private from: 'angle' | 'top' = 'angle';
+  private from: View = 'angle';
+  private preview: Preview | null = null;
+  private readonly shelf = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 3), new THREE.MeshStandardMaterial({ color: BED, roughness: 0.95 }));
 
   /** Called after each frame, when the camera or the model may have changed. */
   onLabels: (labels: DimensionLabel[]) => void = () => {};
@@ -62,15 +72,18 @@ export class Stage {
     this.controls.addEventListener('change', () => this.draw());
     this.controls.addEventListener('start', () => (this.moved = true));
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3bd, 1.7));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(-160, -120, 320);
+    this.scene.add(this.sky);
+    const { sun } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 10, far: 900 });
     sun.shadow.bias = -0.0008;
-    this.scene.add(sun, this.bed, this.model, this.spots, this.dimensions);
+    this.shelf.receiveShadow = true;
+    this.shelf.visible = false;
+    this.world.add(this.model, this.spots);
+    this.scene.add(sun, this.bed, this.shelf, this.world, this.dimensions);
     this.buildBed();
+    this.settle();
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
@@ -87,6 +100,13 @@ export class Stage {
   }
 
   show(preview: Preview): void {
+    // A product that stands is shown standing, until another view is chosen.
+    const stands = preview.floor !== null;
+    if (stands !== (this.preview?.floor != null)) {
+      this.from = stands ? 'standing' : 'angle';
+      this.moved = false;
+    }
+    this.preview = preview;
     this.clear(this.model);
     for (const part of preview.parts) {
       const mesh = new THREE.Mesh(geometry(part.mesh), new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.62 }));
@@ -102,8 +122,7 @@ export class Stage {
       mesh.userData.warning = i;
       this.spots.add(mesh);
     });
-    this.box = new THREE.Box3().setFromObject(this.model);
-    this.buildDimensions(preview.summary.size);
+    this.settle();
     if (!this.moved) this.fit();
     this.draw();
   }
@@ -114,16 +133,44 @@ export class Stage {
     this.draw();
   }
 
-  /** Frames the model, from an angle or straight from above. */
-  fit(from: 'angle' | 'top' = this.from): void {
-    this.from = from;
+  /** Lays the model on the bed, or stands it up on its lower edge. */
+  private settle(): void {
+    const floor = this.from === 'standing' ? this.preview?.floor : null;
+    const stands = floor !== null && floor !== undefined;
+    this.world.rotation.x = stands ? Math.PI / 2 : 0;
+    this.world.position.z = stands ? -floor : 0;
+    this.world.updateMatrixWorld(true);
+    this.box = new THREE.Box3().setFromObject(this.model);
+    this.bed.visible = !stands;
+    this.shelf.visible = stands;
+    // The light falls on the face of the letters, wherever that points.
+    this.sun.position.set(-160, stands ? -320 : -120, stands ? 190 : 320);
+    this.sky.position.set(0, stands ? -1 : 1, stands ? 0.5 : 0);
+    if (stands) {
+      const size = this.box.getSize(new THREE.Vector3());
+      this.shelf.scale.set(size.x + 90, size.y + 60, 1);
+      this.box.getCenter(this.shelf.position);
+      this.shelf.position.z = -1.55;
+    }
+    this.buildDimensions(stands);
+  }
+
+  /** Frames the model lying on the bed, from an angle or from above, or standing up. */
+  fit(from: View = this.from): void {
+    if (from !== this.from) {
+      this.from = from;
+      this.settle();
+    }
     const box = this.box.isEmpty() ? new THREE.Box3(new THREE.Vector3(-60, -40, 0), new THREE.Vector3(60, 40, 5)) : this.box;
     const centre = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     // Room for the measurements beside the model.
-    const reach = Math.max((size.y + 34) / 2 / half, (size.x + 44) / 2 / half / this.camera.aspect) * 1.08 + size.z;
-    const direction = from === 'top' ? new THREE.Vector3(0, -0.0001, 1) : new THREE.Vector3(0, -0.62, 0.86).normalize();
+    const [tall, deep] = from === 'standing' ? [size.z, size.y] : [size.y, size.z];
+    const reach = Math.max((tall + 34) / 2 / half, (size.x + 44) / 2 / half / this.camera.aspect) * 1.08 + deep;
+    // The measurement in front of a standing model needs room below it.
+    if (from === 'standing') centre.z -= 0.12 * size.z;
+    const direction = new THREE.Vector3(...TOWARDS[from]).normalize();
     this.controls.target.copy(centre);
     this.camera.position.copy(centre).addScaledVector(direction, reach);
     this.controls.update();
@@ -143,7 +190,7 @@ export class Stage {
   /** Where a point of the model is on screen, in pixels from the corner of the pane. */
   toScreen(x: number, y: number, z: number): { x: number; y: number } {
     this.camera.updateMatrixWorld();
-    const p = new THREE.Vector3(x, y, z).project(this.camera);
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(this.world.matrixWorld).project(this.camera);
     return { x: ((p.x + 1) / 2) * this.host.clientWidth, y: ((1 - p.y) / 2) * this.host.clientHeight };
   }
   /** Where a point on screen meets the level `z` above the bed. Null when it looks past the level. */
@@ -151,13 +198,15 @@ export class Stage {
     this.camera.updateMatrixWorld();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / this.host.clientWidth) * 2 - 1, 1 - (y / this.host.clientHeight) * 2), this.camera);
+    // Looked at from the model's own side, where the level is flat.
+    ray.ray.applyMatrix4(this.world.matrixWorld.clone().invert());
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), new THREE.Vector3());
     return hit && { x: hit.x, y: hit.y };
   }
 
   /** A clean picture of the whole model alone, on white, from the current angle. */
   async picture(width = 2000, height = 1500): Promise<Blob> {
-    const hidden = [this.bed, this.spots, this.dimensions];
+    const hidden = [this.bed, this.shelf, this.spots, this.dimensions].filter((g) => g.visible);
     const { x, y } = this.renderer.getSize(new THREE.Vector2());
     const ratio = this.renderer.getPixelRatio();
     const camera = this.camera.clone();
@@ -249,26 +298,33 @@ export class Stage {
     this.bed.add(plate, lines(10, 0.1), lines(50, 0.22));
   }
 
-  /** Measurement lines on the bed, in front of the model and to its right. */
-  private buildDimensions(size: { x: number; y: number; z: number }): void {
+  /** Measurement lines in front of the model, and to its right: along the bed, or up if it stands. */
+  private buildDimensions(stands: boolean): void {
     this.clear(this.dimensions);
     this.anchors = [];
     if (this.box.isEmpty()) return;
     const { min, max } = this.box;
+    const size = this.box.getSize(new THREE.Vector3());
     const gap = 9;
     const tick = 3;
     const z = 0.1;
     const [y, x] = [min.y - gap, max.x + gap];
     const p = [
       [min.x, y, max.x, y], [min.x, y - tick, min.x, y + tick], [max.x, y - tick, max.x, y + tick],
-      [x, min.y, x, max.y], [x - tick, min.y, x + tick, min.y], [x - tick, max.y, x + tick, max.y],
+      ...(stands ? [] : [[x, min.y, x, max.y], [x - tick, min.y, x + tick, min.y], [x - tick, max.y, x + tick, max.y]]),
     ].flatMap(([a, b, c, d]) => [a!, b!, z, c!, d!, z]);
+    if (stands) {
+      const lines = [[x, z, x, max.z], [x - tick, z, x + tick, z], [x - tick, max.z, x + tick, max.z]];
+      p.push(...lines.flatMap(([a, b, c, d]) => [a!, max.y, b!, c!, max.y, d!]));
+    }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     this.dimensions.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff })));
     const mm = (n: number): string => `${n.toFixed(1)} mm`;
     this.anchors = [
       { text: mm(size.x), at: new THREE.Vector3((min.x + max.x) / 2, y - tick, z), side: 'below' },
-      { text: mm(size.y), at: new THREE.Vector3(x, max.y + tick, z), side: 'above' },
+      stands
+        ? { text: mm(size.z), at: new THREE.Vector3(x, max.y, max.z + tick), side: 'above' }
+        : { text: mm(size.y), at: new THREE.Vector3(x, max.y + tick, z), side: 'above' },
     ];
   }
 }

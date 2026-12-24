@@ -1,7 +1,7 @@
 import { fontById } from './fonts/catalog.ts';
 import { ownFontId, type UploadedFont } from './fonts/own.ts';
 
-export const DESIGN_VERSION = 3;
+export const DESIGN_VERSION = 4;
 
 export type Align = 'start' | 'center' | 'end';
 export type TextDirection = 'auto' | 'rtl' | 'ltr';
@@ -35,6 +35,19 @@ export interface TextItem {
   fillGaps: boolean;
 }
 
+/** The ways to arrange several texts that the app can work out by itself. */
+export const LAYOUTS = ['across', 'overlap', 'cross', 'stack', 'row'] as const;
+export type LayoutId = (typeof LAYOUTS)[number];
+
+export type ProductKind = 'plain' | 'keychain' | 'stand';
+/** What the design is made into. The settings of the other kinds are kept, for switching back. */
+export interface Product {
+  kind: ProductKind;
+  ring: { place: 'top' | 'left' | 'right'; hole: number; wall: number };
+  /** A plate to stand on, or the design's own lower edge cut straight. */
+  foot: { style: 'plate' | 'flat'; depth: number; thickness: number };
+}
+
 export interface Design {
   app: 'name-maker';
   version: typeof DESIGN_VERSION;
@@ -46,6 +59,11 @@ export interface Design {
   hold: Hold;
   backing: { margin: number; thickness: number; color: string };
   bridge: { width: number; heightRatio: number };
+  /** A rim around the letters, in its own colour. */
+  outline: { show: boolean; margin: number; height: number; color: string };
+  product: Product;
+  /** The layout that the texts keep following while they are retyped. Null once one is moved by hand. */
+  arrange: LayoutId | null;
 }
 
 export type DesignErrorCode = 'not-a-design' | 'newer-version' | 'damaged';
@@ -72,6 +90,12 @@ export const RANGE = {
   backingThickness: [0.6, 20],
   bridgeWidth: [0.8, 20],
   bridgeHeightRatio: [0.2, 1],
+  outlineMargin: [0.6, 8],
+  outlineHeight: [0.4, 20],
+  ringHole: [2, 20],
+  ringWall: [1.6, 10],
+  footDepth: [8, 80],
+  footThickness: [2, 15],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const MAX_TEXT = 600;
@@ -110,6 +134,13 @@ export function newDesign(): Design {
     hold: 'backing',
     backing: { margin: 3, thickness: 2.4, color: '#F4EFE6' },
     bridge: { width: 2, heightRatio: 0.5 },
+    outline: { show: false, margin: 1.4, height: 1.2, color: '#1B1B1F' },
+    product: {
+      kind: 'plain',
+      ring: { place: 'top', hole: 5.5, wall: 3 },
+      foot: { style: 'plate', depth: 30, thickness: 4 },
+    },
+    arrange: null,
   };
 }
 
@@ -125,6 +156,13 @@ const UPGRADES: Record<number, (d: Json) => Json> = {
   1: (d) => ({ ...d, items: (d.items as unknown[]).map((i) => (isObject(i) ? { ...i, numbers: 'auto' } : i)) }),
   // Version 3 can carry uploaded fonts.
   2: (d) => ({ ...d, fonts: [] }),
+  // Version 4 can be a keychain or a stand, and can have an outline in its own colour.
+  3: (d) => ({
+    ...d,
+    outline: { show: false, margin: 1.4, height: 1.2, color: '#1B1B1F' },
+    product: { kind: 'plain', ring: { place: 'top', hole: 5.5, wall: 3 }, foot: { style: 'plate', depth: 30, thickness: 4 } },
+    arrange: null,
+  }),
 };
 
 function num(v: unknown, fallback: number, [min, max]: readonly [number, number]): number {
@@ -213,8 +251,12 @@ export function readDesign(value: unknown): Design {
     });
 
   const d = newDesign();
-  const backing = isObject(v.backing) ? v.backing : {};
-  const bridge = isObject(v.bridge) ? v.bridge : {};
+  const part = (of: Json, key: string): Json => (isObject(of[key]) ? of[key] : {});
+  const backing = part(v, 'backing');
+  const bridge = part(v, 'bridge');
+  const outline = part(v, 'outline');
+  const product = part(v, 'product');
+  const [ring, foot] = [part(product, 'ring'), part(product, 'foot')];
   return keepUsedFonts({
     app: 'name-maker',
     version: DESIGN_VERSION,
@@ -232,6 +274,26 @@ export function readDesign(value: unknown): Design {
       width: num(bridge.width, d.bridge.width, RANGE.bridgeWidth),
       heightRatio: num(bridge.heightRatio, d.bridge.heightRatio, RANGE.bridgeHeightRatio),
     },
+    outline: {
+      show: outline.show === true,
+      margin: num(outline.margin, d.outline.margin, RANGE.outlineMargin),
+      height: num(outline.height, d.outline.height, RANGE.outlineHeight),
+      color: color(outline.color, d.outline.color),
+    },
+    product: {
+      kind: oneOf(product.kind, ['plain', 'keychain', 'stand'], d.product.kind),
+      ring: {
+        place: oneOf(ring.place, ['top', 'left', 'right'], d.product.ring.place),
+        hole: num(ring.hole, d.product.ring.hole, RANGE.ringHole),
+        wall: num(ring.wall, d.product.ring.wall, RANGE.ringWall),
+      },
+      foot: {
+        style: oneOf(foot.style, ['plate', 'flat'], d.product.foot.style),
+        depth: num(foot.depth, d.product.foot.depth, RANGE.footDepth),
+        thickness: num(foot.thickness, d.product.foot.thickness, RANGE.footThickness),
+      },
+    },
+    arrange: LAYOUTS.find((l) => l === v.arrange) ?? null,
   });
 }
 

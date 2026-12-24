@@ -4,25 +4,25 @@ import type { Fix } from './fixes.ts';
 import { suggestFallback } from './fonts/coverage.ts';
 import type { FontStore } from './fonts/store.ts';
 import { narrowGaps, thickenNeeded, thinSpots } from './geom/checks.ts';
-import { backing, bridge } from './geom/connect.ts';
 import { areaOf, closeGaps, intersect, offset, regions, transform, union, type Polygons } from './geom/poly.ts';
 import { covered, hidesTooMuch } from './layout/cover.ts';
 import { suggestLayouts, type LayoutItem } from './layout/suggest.ts';
-import { fuse, type Layer, type MeshData, type Part } from './solid/fused.ts';
+import { assemble, type Shape } from './products/assemble.ts';
+import { fuse, type MeshData, type Part } from './solid/fused.ts';
 import type { ManifoldLib } from './solid/manifold.ts';
 import { isRtl } from './text/bidi.ts';
 import { layoutItem } from './text/layout.ts';
 
 export type { MeshData, Part };
 
-export type WarningKind = 'missing' | 'loose' | 'thin' | 'gap' | 'same-height' | 'covered' | 'too-big';
+export type WarningKind = 'missing' | 'loose' | 'thin' | 'gap' | 'same-height' | 'covered' | 'tips' | 'too-big';
 
 export interface Warning {
   kind: WarningKind;
   /** An error blocks export. */
   level: 'error' | 'warn';
   itemId: string | null;
-  /** How many loose pieces, thin strokes or gaps. For 'covered', the percentage hidden. */
+  /** How many loose pieces, thin strokes or gaps. For 'covered' the percentage hidden, for 'tips' the degrees it can lean. */
   count: number;
   /** The characters concerned, for 'missing'. */
   chars: string[];
@@ -44,6 +44,10 @@ export interface BuildResult {
   volume: number;
   warnings: Warning[];
   exportable: boolean;
+  /** Middle of a keychain's hole. */
+  ring: { x: number; y: number } | null;
+  /** Where a stand's floor is, and where its foot ends and the design begins. */
+  foot: { floor: number; top: number } | null;
 }
 
 export interface BuildContext {
@@ -59,14 +63,9 @@ const NOTHING: BuildResult = {
   volume: 0,
   warnings: [],
   exportable: false,
+  ring: null,
+  foot: null,
 };
-
-interface Shape {
-  item: TextItem;
-  paths: Polygons;
-}
-
-const label = (item: TextItem): string => item.text.replace(/\s+/g, ' ').trim().slice(0, 40);
 
 /** Turns a design into solids, and lists everything that could go wrong in the print. */
 export async function buildDesign(design: Design, { store, manifold }: BuildContext): Promise<BuildResult> {
@@ -134,34 +133,13 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
       count: Math.round(100 * cover.share),
       spots: cover.spots,
       z: base + shapes.at(-1)!.item.height,
-      fixes: best ? [{ type: 'place', placements: best.placements }] : [],
+      fixes: best ? [{ type: 'place', layout: best.id, placements: best.placements }] : [],
     });
   }
 
   const footprint = union(shapes.flatMap((s) => s.paths));
-  const layers: Layer[] = shapes.map(({ item, paths }) => ({
-    name: label(item),
-    color: item.color,
-    paths,
-    top: base + item.height,
-  }));
-  if (design.hold === 'backing') {
-    layers.unshift({ name: 'Backing', color: design.backing.color, paths: backing(footprint, design.backing.margin), top: base });
-  } else if (design.hold === 'bridges') {
-    const top = shapes[0]!.item.height * design.bridge.heightRatio;
-    const barsOf = new Map<Shape, Polygons>();
-    for (const bar of bridge(footprint, design.bridge.width).bridges) {
-      // A bridge takes the colour of the item it holds on to most.
-      const owner =
-        shapes.length === 1
-          ? shapes[0]!
-          : shapes
-              .map((s) => ({ s, area: areaOf(intersect(bar, s.paths)) }))
-              .reduce((best, next) => (next.area > best.area ? next : best)).s;
-      barsOf.set(owner, [...(barsOf.get(owner) ?? []), ...bar]);
-    }
-    for (const [{ item }, bars] of barsOf) layers.push({ name: label(item), color: item.color, paths: union(bars), top });
-  }
+  const { layers, ring, foot, tips } = assemble(design, shapes, footprint, base);
+  if (tips) warn({ kind: 'tips', count: Math.round(tips.angle), fixes: tips.depth ? [{ type: 'foot', depth: tips.depth }] : [] });
 
   const fused = fuse(manifold, layers);
   if (fused.pieces !== 1) {
@@ -192,6 +170,8 @@ export async function buildDesign(design: Design, { store, manifold }: BuildCont
     volume: fused.volume,
     warnings,
     exportable: fused.pieces === 1,
+    ring,
+    foot,
   };
 }
 

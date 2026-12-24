@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FONTS, fontPath, type FontEntry, type FontStyle } from '../../core/fonts/catalog.ts';
+import { FONTS, type FontStyle } from '../../core/fonts/catalog.ts';
 import { covers } from '../../core/fonts/coverage.ts';
-import { fromBase64 } from '../../core/base64.ts';
 import type { TextItem } from '../../core/design.ts';
 import type { UploadedFont } from '../../core/fonts/own.ts';
 import { isRtl } from '../../core/text/bidi.ts';
 import { arrange } from '../../core/text/order.ts';
+import { FACES, family, fontStyle, giveToBrowser, type Shown } from './fontFace.ts';
 
 const STYLES: { value: FontStyle; label: string }[] = [
   { value: 'naskh', label: 'Naskh' },
@@ -17,25 +17,6 @@ const STYLES: { value: FontStyle; label: string }[] = [
   { value: 'display', label: 'Display' },
 ];
 const ARABIC = /\p{Script=Arabic}/u;
-const family = (f: { id: string }): string => `maker-${f.id}`;
-
-const faces = FONTS.map((f) => {
-  const url = new URL(import.meta.env.BASE_URL + fontPath(f), document.baseURI).href;
-  return `@font-face{font-family:"${family(f)}";src:url("${url}");font-display:swap}`;
-}).join('');
-
-/** Uploaded fonts are not on the site, so the browser gets them from memory, each once. */
-const given = new Set<string>();
-function giveToBrowser(font: UploadedFont): void {
-  if (given.has(font.id)) return;
-  given.add(font.id);
-  const face = new FontFace(family(font), fromBase64(font.data) as Uint8Array<ArrayBuffer>);
-  document.fonts.add(face);
-  // A browser may refuse a font that prints well. Its preview then uses a plain font.
-  face.load().catch(() => {});
-}
-
-type Shown = Pick<FontEntry, 'id' | 'name' | 'variations'>;
 const LARGEST = 25;
 const SMALLEST = 10;
 
@@ -67,10 +48,9 @@ function Specimen({ font, text, dir }: { font: Shown; text: string; dir: 'rtl' |
     };
   }, [seen, text, font]);
 
-  const variations = Object.entries(font.variations ?? {}).map(([tag, v]) => `"${tag}" ${v}`).join(', ');
   return (
     <span ref={box} className="specimen" dir={dir}>
-      <span style={seen ? { fontFamily: `"${family(font)}"`, fontVariationSettings: variations || 'normal', fontSize: size } : { opacity: 0 }}>{text}</span>
+      <span style={seen ? { ...fontStyle(font), fontSize: size } : { opacity: 0 }}>{text}</span>
     </span>
   );
 }
@@ -100,7 +80,7 @@ export function FontPicker({ item, own, onChange, onUpload }: {
 
   return (
     <div className="fonts">
-      <style>{faces}</style>
+      <style>{FACES}</style>
       <div className="chips" role="group" aria-label="Font style">
         <button type="button" aria-pressed={style === null} onClick={() => setStyle(null)}>All</button>
         {STYLES.map((s) => (

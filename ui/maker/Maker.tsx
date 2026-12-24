@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { serializeDesign } from '../../core/design.ts';
 import { fileName } from '../../core/export/names.ts';
 import { applyFix } from '../../core/fixes.ts';
@@ -8,7 +9,8 @@ import { PreviewPane, type PreviewHandle } from '../preview/PreviewPane.tsx';
 import { DesignsDialog } from './DesignsDialog.tsx';
 import { Section } from './fields.tsx';
 import type { Stored } from './library.ts';
-import { ChecksPanel, HoldPanel, SummaryPanel, TextPanel } from './panels.tsx';
+import { ChecksPanel, HoldPanel, OutlinePanel, SummaryPanel, TextPanel } from './panels.tsx';
+import { ProductPanel, ProductPicker } from './ProductPanel.tsx';
 import { titleOf, useMaker } from './useMaker.ts';
 
 function save(data: Blob, name: string): void {
@@ -36,6 +38,7 @@ export function Maker({ stored }: { stored: Stored | null }) {
   const [saving, setSaving] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const textBox = useRef<{ focus: () => void }>(null);
 
   const title = titleOf(design);
   const canExport = state === 'ready' && preview?.exportable === true && !saving;
@@ -118,7 +121,21 @@ export function Maker({ stored }: { stored: Stored | null }) {
       />
 
       <div className="panel text-panel">
+        <ProductPicker
+          design={design}
+          built={preview?.items ?? []}
+          onStart={(id) => {
+            pane.current?.follow();
+            let typeInto: string | null = null;
+            // Shown before the focus moves, so phones open the keyboard for the new text.
+            flushSync(() => (typeInto = maker.startAs(id)));
+            if (typeInto) textBox.current?.focus();
+          }}
+        />
         <TextPanel
+          ref={textBox}
+          follows={design.arrange}
+          onText={maker.editText}
           item={item}
           items={design.items}
           fonts={maker.fonts}
@@ -129,16 +146,18 @@ export function Maker({ stored }: { stored: Stored | null }) {
           onChange={(change) => maker.editItem(change)}
           onFont={maker.pickFont}
           onUpload={(file) => void maker.uploadFont(file)}
-          onPlace={({ placements }) => {
+          onPlace={({ id, placements }) => {
             pane.current?.follow();
-            maker.edit((d) => applyFix(d, { type: 'place', placements }));
+            maker.edit((d) => applyFix(d, { type: 'place', layout: id, placements }));
           }}
         />
       </div>
 
       <div className="panel print-panel">
         <ChecksPanel design={design} preview={preview} state={state} onFix={maker.edit} onPoint={setPointed} />
+        <ProductPanel design={design} onChange={maker.edit} />
         <HoldPanel design={design} onChange={maker.edit} />
+        <OutlinePanel design={design} onChange={maker.edit} />
         <SummaryPanel preview={preview} />
         <Section title="Download" className="download">
           <div className="downloads">

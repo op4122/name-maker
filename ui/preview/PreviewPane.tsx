@@ -169,6 +169,7 @@ export function PreviewPane({ preview, state, highlighted, items, selectedId, on
         </button>
       )}
       <div className="views">
+        {preview?.floor != null && <button type="button" onClick={() => stage.current?.fit('standing')}>Standing</button>}
         <button type="button" onClick={() => stage.current?.fit('angle')}>Angle</button>
         <button type="button" onClick={() => stage.current?.fit('top')}>Top</button>
       </div>

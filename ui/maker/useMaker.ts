@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignError, fingerprint, keepUsedFonts, newDesign, newItem, parseDesign, type Design, type TextItem } from '../../core/design.ts';
 import { MAX_FONT_BYTES, type UploadedFont } from '../../core/fonts/own.ts';
+import { follow } from '../../core/layout/follow.ts';
+import { retype, startProduct, type StartId } from '../../core/products/start.ts';
 import { decodeLink, hasDesignLink } from '../../core/share.ts';
 import type { FileKind, Preview } from '../../worker/protocol.ts';
 import { Engine, EngineError } from '../engine.ts';
-import { begin, change, redo, undo, type History } from './history.ts';
+import { amend, begin, change, redo, undo, type History } from './history.ts';
 import { addItem, removeItem } from './items.ts';
 import { deleteDesign, draftKeeper, readStored, saveDesign, type Doc, type SavedDesign, type Stored } from './library.ts';
 import { OPEN_ERROR, uploadErrorText } from './words.ts';
@@ -68,6 +70,8 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   const [built, setBuilt] = useState<{ preview: Preview; design: Design } | null>(null);
   const [failed, setFailed] = useState<Design | null>(null);
   const [notice, setNotice] = useState<Notice | null>(first.notice);
+  /** False until something is changed after opening a design. */
+  const [touched, setTouched] = useState(false);
   const engine = useRef<Engine | null>(null);
 
   const doc = history.present;
@@ -75,13 +79,20 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   const item = design.items.find((i) => i.id === selectedId) ?? design.items[0]!;
   const preview = built?.preview ?? null;
   // Worked out from what is on screen, so it can never say "ready" for a design that is not built yet.
-  const state: State = failed === design ? 'error' : built?.design === design ? 'ready' : built ? 'working' : 'loading';
+  // The outlines of new names are only known once they are built. Then they move into the layout
+  // that the design follows. A design that was just opened stays exactly as it was made.
+  const arranged = useMemo(() => (touched && built?.design === design ? follow(design, built.preview.layouts) : design), [touched, built, design]);
+  const state: State = failed === design ? 'error' : built?.design === design && arranged === design ? 'ready' : built ? 'working' : 'loading';
+  useEffect(() => {
+    if (arranged !== design) setHistory((h) => (h.present.design === design ? amend(h, { ...h.present, design: arranged }) : h));
+  }, [arranged, design]);
   const latest = useRef({ doc, saved, state, item, preview });
   latest.current = { doc, saved, state, item, preview };
 
   /** Every change goes through here. Changes with the same key soon after each other undo together. */
   const edit = useCallback((change_: (d: Design) => Design, key: string | null = null) => {
     const now = Date.now();
+    setTouched(true);
     setHistory((h) => {
       const next = change_(h.present.design);
       return sameDesign(next, h.present.design) ? h : change(h, { ...h.present, design: next }, key, now);
@@ -89,9 +100,23 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
   }, []);
   const editItem = useCallback(
     (change_: Partial<TextItem>, id = latest.current.item.id, key = `${id}:${Object.keys(change_).join()}`) =>
-      edit((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change_ } : i)) }), key),
+      edit((d) => {
+        const byHand = key.startsWith('hold:') || 'x' in change_ || 'y' in change_ || 'rotation' in change_;
+        return { ...d, arrange: byHand ? null : d.arrange, items: d.items.map((i) => (i.id === id ? { ...i, ...change_ } : i)) };
+      }, key),
     [edit],
   );
+  const editText = useCallback((text: string) => {
+    const { id } = latest.current.item;
+    edit((d) => retype(d, id, text), `${id}:text`);
+  }, [edit]);
+  /** Returns the text to type into next, if the product needs one more. */
+  const startAs = useCallback((id: StartId): string | null => {
+    const { design, typeInto } = startProduct(latest.current.doc.design, id);
+    edit(() => design);
+    setSelectedId((now) => typeInto ?? (design.items.some((i) => i.id === now) ? now : design.items[0]!.id));
+    return typeInto;
+  }, [edit]);
 
   const store = useCallback(async (entry: SavedDesign): Promise<boolean> => {
     try {
@@ -134,6 +159,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
 
   const show = useCallback((next: Doc) => {
     const now = Date.now();
+    setTouched(false);
     setHistory((h) => change(h, next, null, now));
     setSelectedId(next.design.items[0]!.id);
   }, []);
@@ -319,7 +345,7 @@ export function useMaker(stored: Stored | null, snapshot: () => Promise<Blob | n
 
   const isSaved = useMemo(() => saved.some((s) => s.id === doc.id && sameDesign(s.design, doc.design)), [saved, doc]);
   return {
-    design, item, preview, state, notice, setNotice, select: setSelectedId, edit, editItem, add, removeSelected,
+    design, item, preview, state, notice, setNotice, select: setSelectedId, edit, editItem, editText, startAs, add, removeSelected,
     undo: history.past.length > 0 ? goBack : null,
     redo: history.future.length > 0 ? goForward : null,
     fonts, pickFont, uploadFont, openFile, startNew, makeFile,

@@ -1,47 +1,35 @@
-import type { TextItem } from '../../core/design.ts';
+import type { LayoutId, TextItem } from '../../core/design.ts';
 import type { Layout } from '../../core/layout/suggest.ts';
 import type { PreviewItem } from '../../worker/protocol.ts';
-import { toBed } from '../preview/grab.ts';
+import { boxOf, pathOf, shapesOf } from './draw.tsx';
 import { Section } from './fields.tsx';
 import { LAYOUT_NAME } from './words.ts';
 
 /** A small drawing of the names as a layout would place them. */
 function Drawing({ layout, items, built }: { layout: Layout; items: TextItem[]; built: PreviewItem[] }) {
-  const shapes = layout.placements.flatMap((to) => {
-    const item = items.find((i) => i.id === to.itemId);
-    const b = built.find((p) => p.id === to.itemId);
-    if (!item || !b) return [];
-    return [{ id: to.itemId, color: item.color, paths: b.paths.map((path) => path.map((p) => toBed(p, { ...to, size: item.size }, b.size))) }];
-  });
-  const all = shapes.flatMap((s) => s.paths.flat());
-  if (all.length === 0) return null;
-  let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const { x, y } of all) {
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    low = Math.min(low, y);
-    high = Math.max(high, y);
-  }
+  const shapes = shapesOf(items, built, (i) => layout.placements.find((p) => p.itemId === i.id));
+  const box = boxOf(shapes);
+  if (!box) return null;
   return (
-    <svg viewBox={`${left} ${-high} ${right - left} ${high - low}`} aria-hidden="true">
-      {shapes.map((s) => (
-        <path key={s.id} fill={s.color} fillRule="evenodd" d={s.paths.map((path) => `M${path.map((p) => `${p.x.toFixed(1)} ${(-p.y).toFixed(1)}`).join('L')}Z`).join('')} />
-      ))}
+    <svg viewBox={`${box.left} ${-box.high} ${box.right - box.left} ${box.high - box.low}`} aria-hidden="true">
+      {shapes.map((s) => <path key={s.id} fill={s.color} fillRule="evenodd" d={pathOf(s)} />)}
     </svg>
   );
 }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.02;
 
-export function LayoutPanel({ layouts, items, built, onPlace }: {
+export function LayoutPanel({ layouts, follows, items, built, onPlace }: {
   layouts: Layout[];
+  /** The layout that the design keeps following. */
+  follows: LayoutId | null;
   items: TextItem[];
   built: PreviewItem[];
   onPlace: (layout: Layout) => void;
 }) {
   if (items.length < 2 || layouts.length === 0) return null;
   const inUse = (layout: Layout): boolean =>
-    layout.placements.every((p) => {
+    follows ? layout.id === follows : layout.placements.every((p) => {
       const i = items.find((x) => x.id === p.itemId);
       return i && near(i.x, p.x) && near(i.y, p.y) && near(i.rotation, p.rotation) && near(i.height, p.height);
     });
@@ -55,7 +43,7 @@ export function LayoutPanel({ layouts, items, built, onPlace }: {
           </button>
         ))}
       </div>
-      <p className="hint">Start from one of these, then drag, turn or resize a name on the model.</p>
+      <p className="hint">Start from one of these, then drag, turn or resize a name on the model. Until you do, new names are arranged the same way.</p>
     </Section>
   );
 }

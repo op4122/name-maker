@@ -23,6 +23,8 @@ export const PRINT = {
     maxCovered: 0.3,
     /** or more than this part of any separate piece, such as a dot. */
     maxPieceCovered: 0.5,
+    /** Degrees a stand can lean, by calculation, before it warns that it may fall over. */
+    minTipAngle: 8,
   },
   clearance: {
     /** Gap on EACH side of a joint. */

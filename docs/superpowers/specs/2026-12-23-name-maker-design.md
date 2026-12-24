@@ -65,9 +65,20 @@ one non-round peg where only one fits, such as a dot.
 **Clearance** means the gap on each side, not the total **(my call)**. The label on
 the calibration print, the setting and the tests all use this meaning.
 
+## Products
+
+A product is a starting point: it fills in fonts, sizes, heights and one extra shape,
+as a single undo step. Everything stays editable. A foot or a ring takes the colour of
+the backing. Stands print lying on their back, and the preview shows them standing.
+How far a stand can lean is worked out from its centre of mass as if it were filled
+evenly, so it is a guide **(my call: warn under 8 degrees)**.
+
+A design remembers the layout it follows. Retyped names are arranged the same way
+until one is moved by hand, so a saved design works as a template.
+
 ## Checks
 
-Loose parts, thin strokes, narrow gaps, one item hiding another, weak crossings,
+Loose parts, thin strokes, narrow gaps, one item hiding another, stands that may tip, weak crossings,
 missing characters, larger than the bed. Each shows on the model with a one-tap
 fix where one exists. Nothing changes until it is tapped.
 

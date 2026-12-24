@@ -160,6 +160,9 @@ describe('print summary', () => {
     const d = single('منصور');
     expect(printSummary(d, await build(d)).changeAt).toBeCloseTo(2.4);
     expect(printSummary(pair(), await build(pair())).changeAt).toBeNull();
+    // The foot stands taller than the letters, so one swap by hand would colour half of it wrong.
+    const stand = { ...d, product: { ...d.product, kind: 'stand' as const } };
+    expect(printSummary(stand, await build(stand)).changeAt).toBeNull();
     const bridged: Design = { ...d, hold: 'bridges' };
     expect(printSummary(bridged, await build(bridged)).changeAt).toBeNull();
   });

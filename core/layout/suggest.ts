@@ -1,7 +1,8 @@
 import { simplifyPathsD } from 'clipper2-ts';
 import { PRINT } from '../../config/print.ts';
 import { areaOf, boundsOf, intersect, transform, type Bounds, type Polygons } from '../geom/poly.ts';
-import { readable, type CoverLimit, type Standing } from './cover.ts';
+import type { LayoutId } from '../design.ts';
+import { covered, hidesTooMuch, readable, type CoverLimit, type Standing } from './cover.ts';
 
 export interface Placement {
   itemId: string;
@@ -11,7 +12,6 @@ export interface Placement {
   height: number;
 }
 
-export type LayoutId = 'overlap' | 'cross' | 'stack' | 'row';
 export interface Layout {
   id: LayoutId;
   placements: Placement[];
@@ -79,6 +79,24 @@ function overlap(items: LayoutItem[], heights: number[]): Omit<Placement, 'itemI
   return readable(placed) ? at : null;
 }
 
+/** A name across a much larger letter, a little below its middle, where it hides the least. */
+function across(items: LayoutItem[], heights: number[]): Omit<Placement, 'itemId'>[] | null {
+  const [letter, name] = [items[0]!, items[1]!];
+  const [a, b] = [boxOf(letter.paths), boxOf(name.paths)];
+  const tall = a.maxY - a.minY;
+  if (tall < 1.4 * (b.maxY - b.minY)) return null;
+  const x = (a.minX + a.maxX - b.minX - b.maxX) / 2;
+  let best: { y: number; score: number } | null = null;
+  for (let at = 0.25; at <= 0.6; at += 0.025) {
+    const y = a.minY + at * tall - (b.minY + b.maxY) / 2;
+    const [hidden] = covered([{ paths: letter.paths, height: 0 }, { paths: transform(name.paths, x, y), height: 1 }]);
+    if (!hidden || hidesTooMuch(hidden)) continue;
+    const score = hidden.share + 0.4 * Math.abs(at - 0.4);
+    if (!best || score < best.score) best = { y, score };
+  }
+  return best && [{ x: 0, y: 0, rotation: 0, height: heights[0]! }, { x, y: best.y, rotation: 0, height: heights[1]! }];
+}
+
 /** The second name upright through the first, near its middle, where it hides the least. */
 function cross(items: LayoutItem[], heights: number[]): Omit<Placement, 'itemId'>[] | null {
   const [a, b] = [items[0]!, items[1]!];
@@ -123,6 +141,7 @@ export function suggestLayouts(all: LayoutItem[]): Layout[] {
   const add = (id: LayoutId, at: Omit<Placement, 'itemId'>[] | null): void => {
     if (at) found.push(centred(id, items, at));
   };
+  if (items.length === 2) add('across', across(items, heights));
   add('overlap', overlap(items, heights));
   if (items.length === 2) add('cross', cross(items, heights));
   add('stack', apart(items, 'y'));

@@ -51,3 +51,30 @@ for (const [name, design] of Object.entries({ 'mansoor-ahlam': pair(), leen: two
     await page.screenshot({ path: `screenshots/stage-2/${name}-designs.png` });
   });
 }
+
+/** Every product, made the way a person would: type the names, then choose what to make. */
+const PRODUCTS = { stand: 'Name stand', 'two-names': 'Two languages', initial: 'Big initial', keychain: 'Keychain' };
+const NAMES = [['منصور', 'Mansoor'], ['Leen', 'لين'], ['عبدالله', 'Abdullah'], ['فيصل', 'Faisal']];
+
+for (const [first, second] of NAMES) {
+  test(`pictures of every product of ${first}`, async ({ page }) => {
+    await open(page);
+    const box = page.getByRole('textbox', { name: 'Text', exact: true });
+    await box.fill(first!);
+    await ready(page);
+    for (const [file, label] of Object.entries(PRODUCTS)) {
+      await page.getByRole('button', { name: label }).click();
+      if (file === 'two-names') await box.fill(second!);
+      await ready(page);
+      await model(page).screenshot({ path: `screenshots/stage-3a/${second}-${file}.png` });
+      if (file === 'two-names') {
+        await page.screenshot({ path: `screenshots/stage-3a/${second}-screen.png` });
+        await page.getByRole('button', { name: 'Undo' }).click();
+        await page.getByRole('button', { name: 'Undo' }).click();
+      }
+    }
+    await page.getByRole('radiogroup').or(page.getByRole('group', { name: 'Rim around the letters' })).getByText('On', { exact: true }).click();
+    await ready(page);
+    await model(page).screenshot({ path: `screenshots/stage-3a/${second}-keychain-outline.png` });
+  });
+}

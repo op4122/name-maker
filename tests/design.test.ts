@@ -70,7 +70,7 @@ describe('design file', () => {
 });
 
 describe('links already sent', () => {
-  it.each([1, 2, 3])('still open, exactly as they were made: version %i', (version) => {
+  it.each([1, 2, 3, 4])('still open, exactly as they were made: version %i', (version) => {
     const read = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
     // Never regenerate these files. If this fails, links that people already have stopped working.
     expect(decodeLink(read(`link-v${version}.txt`).trim())).toEqual(parseDesign(read(`design-v${version}.json`)));

@@ -1,7 +1,7 @@
-import { useRef } from 'react';
+import { useImperativeHandle, useRef, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { PRINT } from '../../config/print.ts';
-import { MAX_ITEMS, MAX_TEXT, RANGE, type Design, type TextItem } from '../../core/design.ts';
+import { MAX_ITEMS, MAX_TEXT, RANGE, type Design, type LayoutId, type TextItem } from '../../core/design.ts';
 import { applyFix } from '../../core/fixes.ts';
 import { FONTS } from '../../core/fonts/catalog.ts';
 import type { UploadedFont } from '../../core/fonts/own.ts';
@@ -33,21 +33,25 @@ function OrderPicker({ item, onChange }: { item: TextItem; onChange: (change: Pa
   );
 }
 
-export function TextPanel({ item, items, fonts, preview, onSelect, onAdd, onRemove, onChange, onFont, onUpload, onPlace }: {
+export function TextPanel({ item, items, follows, fonts, preview, onSelect, onAdd, onRemove, onText, onChange, onFont, onUpload, onPlace, ref }: {
   item: TextItem;
   items: TextItem[];
+  follows: LayoutId | null;
   /** Uploaded fonts. */
   fonts: UploadedFont[];
   preview: Preview | null;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onRemove: () => void;
+  onText: (text: string) => void;
   onChange: (change: Partial<TextItem>) => void;
   onFont: (id: string) => void;
   onUpload: (file: File) => void;
   onPlace: (layout: Layout) => void;
+  ref: Ref<{ focus: () => void }>;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => ({ focus: () => box.current?.focus() }));
   const several = items.length > 1;
   const turn = <NumberField label="Turn" value={item.rotation} min={RANGE.rotation[0]} max={RANGE.rotation[1]} step={1} unit="°" onChange={(rotation) => onChange({ rotation })} />;
   return (
@@ -56,7 +60,7 @@ export function TextPanel({ item, items, fonts, preview, onSelect, onAdd, onRemo
         {several && (
           <Choice label="Editing" value={item.id} options={items.map((i) => ({ value: i.id, label: i.text.trim().slice(0, 16) || 'Empty' }))} onChange={onSelect} />
         )}
-        <textarea ref={box} aria-label="Text" dir="auto" rows={2} maxLength={MAX_TEXT} value={item.text} onChange={(e) => onChange({ text: e.target.value })} />
+        <textarea ref={box} aria-label="Text" dir="auto" rows={2} maxLength={MAX_TEXT} value={item.text} onChange={(e) => onText(e.target.value)} />
         <div className="pair">
           <button
             type="button"
@@ -76,7 +80,7 @@ export function TextPanel({ item, items, fonts, preview, onSelect, onAdd, onRemo
         <NumberField label="Height" value={item.height} min={RANGE.height[0]} max={30} step={0.2} onChange={(height) => onChange({ height })} />
         <ColorField label="Letter colour" value={item.color} onChange={(color) => onChange({ color })} />
       </Section>
-      <LayoutPanel layouts={preview?.layouts ?? []} items={items} built={preview?.items ?? []} onPlace={onPlace} />
+      <LayoutPanel layouts={preview?.layouts ?? []} follows={follows} items={items} built={preview?.items ?? []} onPlace={onPlace} />
       {several && (
         <Section title="Position">
           <NumberField label="Across" value={item.x} min={-150} max={150} step={0.5} onChange={(x) => onChange({ x })} />
@@ -132,6 +136,23 @@ export function ChecksPanel({ design, preview, state, onFix, onPoint }: {
           })}
         </ul>
       </div>
+    </Section>
+  );
+}
+
+export function OutlinePanel({ design, onChange }: { design: Design; onChange: (change: (d: Design) => Design, key?: string) => void }) {
+  const { outline } = design;
+  const set = (change: Partial<Design['outline']>): void => onChange((d) => ({ ...d, outline: { ...d.outline, ...change } }), `outline:${Object.keys(change).join()}`);
+  return (
+    <Section title="Outline">
+      <Choice label="Rim around the letters" value={outline.show ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => set({ show: v === 'on' })} />
+      {outline.show && (
+        <>
+          <NumberField label="Rim width" value={outline.margin} min={RANGE.outlineMargin[0]} max={5} step={0.2} onChange={(margin) => set({ margin })} />
+          <NumberField label="Rim height" value={outline.height} min={RANGE.outlineHeight[0]} max={10} step={0.2} onChange={(height) => set({ height })} />
+          <ColorField label="Rim colour" value={outline.color} onChange={(color) => set({ color })} />
+        </>
+      )}
     </Section>
   );
 }

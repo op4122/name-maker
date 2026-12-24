@@ -35,6 +35,8 @@ export interface Preview {
   exportable: boolean;
   items: PreviewItem[];
   layouts: Layout[];
+  /** For something that stands: the level of its lower edge, which becomes the floor. */
+  floor: number | null;
   summary: Summary;
 }
 

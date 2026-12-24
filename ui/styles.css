@@ -516,6 +516,19 @@ legend {
   background: var(--sky);
 }
 
+/* The model already shows the product, so its tiles stay small */
+.products {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.products button {
+  padding: 6px 4px 5px;
+  gap: 4px;
+}
+.products svg {
+  height: 58px;
+  padding: 2px;
+}
+
 /* Saved designs */
 .designs {
   width: min(720px, calc(100vw - 24px));
@@ -699,8 +712,30 @@ legend {
   .download {
     position: static;
   }
+  /* One row that slides, so the text field stays near the model */
+  .products {
+    display: flex;
+    margin: 0 -16px;
+    padding: 2px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .products button {
+    flex: 0 0 104px;
+  }
   .problems {
     display: block;
+  }
+  /* Three views and the size fit side by side */
+  .views {
+    gap: 4px;
+  }
+  .views button {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .size {
+    font-size: 12px;
   }
   .section {
     scroll-margin-top: 44dvh;

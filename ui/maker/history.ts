@@ -22,6 +22,9 @@ export function change<T>(h: History<T>, next: T, key: string | null, now: numbe
   return { past: joins ? h.past : [...h.past, h.present].slice(-MAX_STEPS), present: next, future: [], key, at: now };
 }
 
+/** Finishes the last change without a step of its own, for what the app works out by itself. */
+export const amend = <T>(h: History<T>, present: T): History<T> => ({ ...h, present });
+
 export function undo<T>(h: History<T>): History<T> {
   const present = h.past.at(-1);
   return present !== undefined ? { past: h.past.slice(0, -1), present, future: [h.present, ...h.future], key: null, at: 0 } : h;

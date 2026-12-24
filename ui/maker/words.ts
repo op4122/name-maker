@@ -4,7 +4,8 @@ import type { Fix } from '../../core/fixes.ts';
 import { fontById } from '../../core/fonts/catalog.ts';
 import { MAX_FONT_BYTES } from '../../core/fonts/own.ts';
 import type { UploadErrorCode } from '../../core/fonts/upload.ts';
-import type { LayoutId } from '../../core/layout/suggest.ts';
+import type { LayoutId } from '../../core/design.ts';
+import type { StartId } from '../../core/products/start.ts';
 import type { Preview } from '../../worker/protocol.ts';
 
 type Warning = Preview['warnings'][number];
@@ -26,6 +27,8 @@ export function warningText(w: Warning, fontName: string, itemText: string): { t
       return { title: 'Crossing names are the same height', detail: 'They blend together where they cross.' };
     case 'covered':
       return { title: 'Hard to read', detail: `Taller names hide ${w.count}% of ${itemText ? `"${itemText}"` : 'this one'}, or one of its dots.` };
+    case 'tips':
+      return { title: 'May fall over', detail: `By calculation it tips over when it leans ${w.count}°. This is a guide, not a tested result.` };
     case 'too-big':
       return { title: 'Larger than the print bed', detail: `The bed is ${PRINT.printer.bed.x} × ${PRINT.printer.bed.y} mm.` };
   }
@@ -47,6 +50,8 @@ export function fixText(fix: Fix): string {
       return `Raise one to ${fix.height} mm`;
     case 'place':
       return 'Move them apart';
+    case 'foot':
+      return `Use a ${fix.depth} mm foot`;
     case 'scale':
       return 'Shrink to fit';
   }
@@ -68,7 +73,16 @@ export function uploadErrorText(error: { reason: string; message: string } | nul
   }
 }
 
+export const START_NAME: Record<StartId, string> = {
+  stand: 'Name stand',
+  'two-names': 'Two languages',
+  initial: 'Big initial',
+  keychain: 'Keychain',
+  plain: 'Plain name',
+};
+
 export const LAYOUT_NAME: Record<LayoutId, string> = {
+  across: 'Across the letter',
   overlap: 'Overlapping',
   cross: 'Crossed',
   stack: 'One above the other',

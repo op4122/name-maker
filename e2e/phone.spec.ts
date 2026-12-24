@@ -35,3 +35,16 @@ test('a finger can drag a name on the model', async ({ page }) => {
   await ready(page);
   await page.screenshot({ path: 'screenshots/stage-2/phone-two-names.png' });
 });
+
+test('products slide sideways, and a stand shows standing', async ({ page }) => {
+  await open(page);
+  await type(page, 'فيصل');
+  await page.screenshot({ path: 'screenshots/stage-3a/phone.png' });
+  await page.getByRole('button', { name: 'Two languages' }).tap();
+  await expect(page.getByRole('textbox', { name: 'Text', exact: true })).toBeFocused();
+  await type(page, 'Faisal');
+  await expect(page.getByRole('button', { name: 'Standing' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: 'screenshots/stage-3a/phone-two-names.png' });
+});

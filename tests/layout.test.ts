@@ -88,7 +88,7 @@ describe.each(['cairo', 'amiri', 'arefruqaa', 'reemkufi'])('suggested layouts in
       expect(Math.abs(box.minY + box.maxY)).toBeLessThan(0.5);
 
       const base = pair(fontId);
-      const design = applyFix({ ...base, items }, { type: 'place', placements });
+      const design = applyFix({ ...base, items }, { type: 'place', layout: id, placements });
       const result = await build(design);
       expect(result.exportable, id).toBe(true);
       expect(result.warnings.map((w) => w.kind)).not.toContain('same-height');
