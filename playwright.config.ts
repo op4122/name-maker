@@ -14,6 +14,8 @@ export default defineConfig({
     actionTimeout: 15_000,
     trace: 'retain-on-failure',
     permissions: ['clipboard-read', 'clipboard-write'],
+    // GitHub's machines come with Chrome, so nothing has to be downloaded there.
+    channel: process.env.CI ? 'chrome' : undefined,
     launchOptions: {
       // Without a UTF-8 language setting, Chromium cannot name Arabic downloads.
       env: { ...(process.env as Record<string, string>), LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' },
