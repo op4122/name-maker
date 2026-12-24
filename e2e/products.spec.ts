@@ -217,3 +217,14 @@ test('a name can start further forward, and the file then turns supports on', as
   await ready(page);
   expect((await place(page))[0]).toBeGreaterThan(before[0]! + 3);
 });
+
+test('small feet are deep enough from the start, also under a big letter', async ({ page }) => {
+  await open(page);
+  await type(page, 'وليد');
+  await make(page, 'Big initial');
+  await page.getByRole('radio', { name: 'Small feet' }).check({ force: true });
+  await ready(page);
+  expect(await field(page, 'Feet depth')).toBeGreaterThan(35);
+  await tab(page, 'Download');
+  await expect(page.getByText('No problems found.')).toBeVisible();
+});

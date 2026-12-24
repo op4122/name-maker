@@ -218,6 +218,23 @@ describe('small feet', () => {
     expect((await build(fixed)).warnings.map((x) => x.kind)).not.toContain('tips');
   });
 
+  it('come with a depth that keeps them standing, whichever stand they are chosen for', async () => {
+    const depths: number[] = [];
+    for (const [text, font] of [['Ahmed', 'poppins'], ['وليد', 'cairo'], ['منصور', 'arefruqaa'], ['لين', 'cairo'], ['أحلام', 'amiri']] as const) {
+      for (const product of ['stand', 'initial'] as const) {
+        const { design } = startProduct(single(text, font), product);
+        const { feetDepth } = await build(design);
+        depths.push(feetDepth!);
+        const r = await build(as(design, 'stand', { foot: { style: 'feet', depth: feetDepth! } }));
+        keepsWhole(r);
+        expect(r.warnings.map((w) => w.kind), `${text} ${product}`).not.toContain('tips');
+        expect(r.feetDepth).toBeNull();
+      }
+    }
+    expect(Math.min(...depths)).toBe(35);
+    expect(Math.max(...depths)).toBeGreaterThan(35);
+  });
+
   it('are offered when a flat edge is not enough, and everything offered helps', async () => {
     for (const [text, font] of [['منصور', 'cairo'], ['أحلام', 'arefruqaa'], ['Yousef', 'pacifico']] as const) {
       const d = as(single(text, font, 48), 'stand', { foot: { style: 'flat' } });

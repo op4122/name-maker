@@ -2,7 +2,7 @@ import type { FootSpot } from '../../core/build.ts';
 import { RANGE, type Design, type Product } from '../../core/design.ts';
 import { fontById } from '../../core/fonts/catalog.ts';
 import { isRtl } from '../../core/text/bidi.ts';
-import { feetDepth, startOf, startProduct, STARTS, type StartId } from '../../core/products/start.ts';
+import { startOf, startProduct, STARTS, type StartId } from '../../core/products/start.ts';
 import type { PreviewItem } from '../../worker/protocol.ts';
 import { boxOf, pathOf, shapesOf, type Shape } from './draw.tsx';
 import { fontStyle } from './fontFace.ts';
@@ -114,7 +114,7 @@ function LetterFeet({ design, feet, onChange }: { design: Design; feet: FootSpot
 }
 
 /** Settings of the ring or the foot. Nothing for a plain name. */
-export function ProductPanel({ design, feet, onChange }: { design: Design; feet: FootSpot[] | null; onChange: (change: (d: Design) => Design, key?: string) => void }) {
+export function ProductPanel({ design, feet, feetDepth, onChange }: { design: Design; feet: FootSpot[] | null; feetDepth: number | null; onChange: (change: (d: Design) => Design, key?: string) => void }) {
   const w = useWords();
   const { kind, ring, foot } = design.product;
   const setRing = (change: Partial<Product['ring']>): void =>
@@ -134,7 +134,7 @@ export function ProductPanel({ design, feet, onChange }: { design: Design; feet:
   if (kind === 'stand') {
     return (
       <Section title={w.stand.title}>
-        <Choice label={w.stand.on} value={foot.style} options={(['plate', 'feet', 'flat'] as const).map((value) => ({ value, label: w.stand[value] }))} onChange={(style) => setFoot(style === 'feet' ? { style, depth: feetDepth(design) } : { style })} />
+        <Choice label={w.stand.on} value={foot.style} options={(['plate', 'feet', 'flat'] as const).map((value) => ({ value, label: w.stand[value] }))} onChange={(style) => setFoot(style === 'feet' ? { style, depth: feetDepth ?? foot.depth } : { style })} />
         {foot.style === 'feet' && feet && <LetterFeet design={design} feet={feet} onChange={(under) => setFoot({ under })} />}
         {foot.style !== 'flat' && (
           <>

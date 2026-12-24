@@ -54,6 +54,8 @@ export interface Assembly {
   tips: Tips | null;
   /** Null unless it stands on small feet. */
   feet: FootSpot[] | null;
+  /** For a stand that has no small feet yet: how deep they would have to be. */
+  feetDepth: number | null;
   /** Texts that touch nothing behind them, and where they would have to begin to do so. */
   adrift: { shapes: Shape[]; start: number }[];
   /** True if something begins in the air, so it can only be printed on supports. */
@@ -102,9 +104,9 @@ function tier(design: Design, bottom: number, shapes: Shape[]): Tier {
   return { bottom, shapes, layers: [...layers, carrier], body, carrier };
 }
 
-function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'ring' | 'foot' | 'tips' | 'feet'> {
+function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'ring' | 'foot' | 'tips' | 'feet' | 'feetDepth'> {
   const layers = tiers.flatMap((t) => t.layers);
-  const none = { ring: null, foot: null, tips: null, feet: null };
+  const none = { ring: null, foot: null, tips: null, feet: null, feetDepth: null };
   switch (design.product.kind) {
     case 'plain':
       return { ...none, layers };
@@ -115,8 +117,13 @@ function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'rin
       carrier.paths = union(carrier.paths, paths);
       return { ...none, layers, ring: centre };
     }
-    case 'stand':
-      return { ...none, ...stand(design, tiers, layers, design.product.foot.style) };
+    case 'stand': {
+      const { foot } = design.product;
+      if (foot.style === 'feet') return { ...none, ...stand(design, tiers, layers, 'feet') };
+      // Tried first, because a foot adds to the layer that carries it.
+      const [small] = trying(design, tiers, 'feet', feetDepth(design)).filter((f) => f.style === 'feet');
+      return { ...none, ...stand(design, tiers, layers, foot.style), feetDepth: small?.depth ?? feetDepth(design) };
+    }
   }
 }
 
@@ -171,6 +178,19 @@ const LEG = { min: 3, max: 8, short: 3, long: 5 };
 
 type Standing = Pick<Assembly, 'layers' | 'foot' | 'tips' | 'feet'>;
 
+/** What it would take to stand this way: the depth that was asked for if that holds, else what does. */
+function trying(design: Design, tiers: Tier[], style: FootStyle, depth: number): Tips['fixes'] {
+  // On copies, because a foot adds to the layer that carries it.
+  const copies = tiers.map((t) => {
+    const carrier = { ...t.carrier };
+    return { ...t, carrier, layers: t.layers.map((l) => (l === t.carrier ? carrier : l)) };
+  });
+  const { product } = design;
+  const change = { ...design, product: { ...product, foot: { ...product.foot, depth } } };
+  const { tips } = stand(change, copies, copies.flatMap((t) => t.layers), style, false);
+  return tips === null ? [{ style, depth }] : tips.fixes;
+}
+
 /** `asked` is false while looking for something better to offer. */
 function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle, asked = true): Standing {
   const { depth, thickness } = design.product.foot;
@@ -189,17 +209,7 @@ function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle,
   };
   /** Ways of standing that work better than the one asked for. */
   const others = (styles: FootStyle[], change = design): Tips['fixes'] =>
-    styles.flatMap((s) => {
-      // On copies, because a foot adds to the layer that carries it.
-      const copies = tiers.map((t) => {
-        const carrier = { ...t.carrier };
-        return { ...t, carrier, layers: t.layers.map((l) => (l === t.carrier ? carrier : l)) };
-      });
-      const { product } = change;
-      const foot = { ...product.foot, depth: s === 'feet' && style === 'flat' ? feetDepth(design) : depth };
-      const { tips } = stand({ ...change, product: { ...product, foot } }, copies, copies.flatMap((t) => t.layers), s, false);
-      return tips === null ? [{ style: s, depth: foot.depth }] : tips.fixes;
-    });
+    styles.flatMap((s) => trying(change, tiers, s, s === 'feet' && style === 'flat' ? feetDepth(design) : depth));
 
   if (style === 'flat') {
     // Cut high enough for the letters to reach the floor. A backing alone is far too thin to stand on.

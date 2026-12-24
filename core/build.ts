@@ -50,6 +50,8 @@ export interface BuildResult {
   foot: { floor: number; top: number } | null;
   /** The letters of a design on small feet. */
   feet: FootSpot[] | null;
+  /** For a stand that has no small feet yet: how deep they would have to be. */
+  feetDepth: number | null;
   /** True if part of it begins in the air, so it needs supports. */
   overhang: boolean;
   /** Where each item begins and ends above the bed, by id. */
@@ -94,6 +96,7 @@ const NOTHING: BuildResult = {
   ring: null,
   foot: null,
   feet: null,
+  feetDepth: null,
   overhang: false,
   levels: {},
 };
@@ -179,7 +182,7 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
     });
   }
 
-  const { layers, ring, foot, tips, feet, adrift, overhang } = assemble(design, tiers);
+  const { layers, ring, foot, tips, feet, feetDepth, adrift, overhang } = assemble(design, tiers);
   if (tips) warn({ kind: 'tips', count: Math.round(tips.angle), fixes: tips.fixes.map((f) => ({ type: 'foot', ...f })) });
 
   const fused = fuse(manifold, layers);
@@ -217,6 +220,7 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
     ring,
     foot,
     feet,
+    feetDepth,
     overhang,
     levels: Object.fromEntries(shapes.map(({ item, bottom, top }) => [item.id, { bottom, top }])),
   };

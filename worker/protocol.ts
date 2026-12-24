@@ -39,6 +39,8 @@ export interface Preview {
   floor: number | null;
   /** The letters of a design on small feet, and which of them have one. */
   feet: FootSpot[] | null;
+  /** For a stand that has no small feet yet: how deep they would have to be. */
+  feetDepth: number | null;
   summary: Summary;
 }
 

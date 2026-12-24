@@ -71,6 +71,7 @@ async function preview(design: Design): Promise<Preview> {
     layouts: layoutsFor(design, result.outlines),
     floor: result.foot?.floor ?? null,
     feet: result.feet,
+    feetDepth: result.feetDepth,
     summary: printSummary(design, result),
   };
 }
