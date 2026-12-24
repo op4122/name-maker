@@ -126,6 +126,17 @@ const STANDS: Record<string, Design> = {
   'ahmed-feet': alone('Ahmed', 'poppins', 'feet'),
   'ahmed-flat': alone('Ahmed', 'poppins', 'flat'),
 };
+const bare = (design: Design, which: number): Design => ({ ...design, items: design.items.map((i, k) => ({ ...i, backed: k !== which })) });
+const big = (letter: string, name: string, start: number): Design => {
+  const d = across(letter, name, /[a-z]/i.test(name) ? 'poppins' : 'cairo', start, 'plate');
+  return { ...d, items: d.items.map((i, k) => ({ ...i, height: k ? 7 : 5 })) };
+};
+Object.assign(STANDS, {
+  'ahmed-only-letter-backed': bare(big('A', 'Ahmed', 0), 1),
+  'ahmed-only-name-backed': bare(big('A', 'Ahmed', 0), 0),
+  'ahmed-front-only-letter-backed': bare(big('A', 'Ahmed', 8), 1),
+  'walid-front-only-letter-backed': bare(big('و', 'وليد', 8), 1),
+});
 for (const [name, design] of Object.entries(STANDS)) {
   test(`picture of the stand ${name}`, async ({ page }) => {
     await open(page, `#${encodeLink(design)}`);
@@ -138,11 +149,15 @@ for (const locale of ['en', 'ar']) {
       const page = await (await browser.newContext({ locale, viewport, deviceScaleFactor: 2 })).newPage();
       await open(page, `#${encodeLink(locale === 'ar' ? STANDS['walid-front']! : STANDS['ahmed-front']!)}`);
       await page.locator('#tab-product').click();
-      await page.locator('.letters').last().scrollIntoViewIfNeeded();
+      await page.locator('#panel-product .letters').last().scrollIntoViewIfNeeded();
       await page.screenshot({ path: `screenshots/screen/${locale}-${name}-feet.png` });
       await page.locator('#tab-font').click();
       await page.waitForLoadState('networkidle');
       await page.screenshot({ path: `screenshots/screen/${locale}-${name}-start.png` });
+      await page.locator('#tab-backing').click();
+      await page.locator('.names button').last().click();
+      await ready(page);
+      await page.screenshot({ path: `screenshots/screen/${locale}-${name}-behind.png` });
     });
   }
 }

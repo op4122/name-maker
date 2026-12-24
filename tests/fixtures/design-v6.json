@@ -1,0 +1,82 @@
+{
+  "app": "name-maker",
+  "version": 6,
+  "name": "Version six",
+  "mode": "fused",
+  "fonts": [],
+  "items": [
+    {
+      "id": "t1",
+      "text": "أ",
+      "fontId": "cairo",
+      "fallbackFontId": null,
+      "size": 110,
+      "color": "#D9A441",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "start": 0,
+      "height": 5,
+      "backed": true,
+      "letterSpacing": 0,
+      "lineSpacing": 1,
+      "align": "center",
+      "direction": "auto",
+      "numbers": "auto",
+      "thicken": 0,
+      "fillGaps": false
+    },
+    {
+      "id": "t2",
+      "text": "أحمد",
+      "fontId": "cairo",
+      "fallbackFontId": null,
+      "size": 38,
+      "color": "#1F4E5F",
+      "x": 0,
+      "y": -10,
+      "rotation": 0,
+      "start": 8,
+      "height": 7,
+      "backed": false,
+      "letterSpacing": 0,
+      "lineSpacing": 1,
+      "align": "center",
+      "direction": "auto",
+      "numbers": "auto",
+      "thicken": 0,
+      "fillGaps": false
+    }
+  ],
+  "hold": "backing",
+  "backing": {
+    "margin": 3,
+    "thickness": 3,
+    "color": "#F4EFE6"
+  },
+  "bridge": {
+    "width": 2,
+    "heightRatio": 0.5
+  },
+  "outline": {
+    "show": false,
+    "margin": 1.4,
+    "height": 1.2,
+    "color": "#1B1B1F"
+  },
+  "product": {
+    "kind": "stand",
+    "ring": {
+      "place": "top",
+      "hole": 5.5,
+      "wall": 3
+    },
+    "foot": {
+      "style": "feet",
+      "depth": 40,
+      "thickness": 4,
+      "under": []
+    }
+  },
+  "arrange": null
+}

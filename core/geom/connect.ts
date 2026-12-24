@@ -96,10 +96,11 @@ function bar({ a, b, distance }: Link, width: number): Point[] {
 /**
  * Finds the shortest set of bars that turns separate pieces into one, always adding the
  * shortest link that joins two groups, so a dot ends up tied to its own letter.
- * Each bar is returned on its own.
+ * Each bar is returned on its own. Pieces that are `held` by something else need no bar between them.
  */
-export function bridge(paths: Polygons, width: number): { bridges: Polygons[]; count: number } {
-  const shapes = regions(paths).map((r): Shape => {
+export function bridge(paths: Polygons, width: number, held: (piece: Polygons) => boolean = () => false): { bridges: Polygons[]; count: number } {
+  const pieces = regions(paths);
+  const shapes = pieces.map((r): Shape => {
     const simple = simplifyPathsD(r, SEARCH_DETAIL, true);
     return { paths: simple, box: boundsOf(simple)! };
   });
@@ -112,11 +113,14 @@ export function bridge(paths: Polygons, width: number): { bridges: Polygons[]; c
   }
   pairs.sort((p, q) => p.atLeast - q.atLeast);
 
-  const group = shapes.map((_, i) => i);
+  // Held pieces start as one group.
+  const first = shapes.length > 1 ? pieces.findIndex(held) : -1;
+  const group = pieces.map((piece, i) => (first >= 0 && i > first && held(piece) ? first : i));
+  const needed = new Set(group).size - 1;
   const measured: { i: number; j: number; link: Link }[] = [];
   const bars: Point[][] = [];
   let next = 0;
-  while (bars.length < shapes.length - 1) {
+  while (bars.length < needed) {
     const shortest = measured[measured.length - 1];
     const pair = pairs[next];
     if (pair && pair.atLeast < (shortest?.link.distance ?? Infinity)) {

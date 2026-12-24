@@ -41,7 +41,7 @@ async function build(design: Design): Promise<BuildResult> {
 /** Suggestions depend on the shapes of the names, not on where they are, so dragging reuses them. */
 let suggested: { key: string; layouts: Layout[] } | null = null;
 function layoutsFor(design: Design, outlines: LayoutItem[]): Layout[] {
-  const key = JSON.stringify([outlines.find((o) => o.paths.length > 0)?.height, design.items.map(({ x: _x, y: _y, rotation: _r, color: _c, start: _s, height: _h, ...shape }) => shape)]);
+  const key = JSON.stringify([outlines.find((o) => o.paths.length > 0)?.height, design.items.map(({ x: _x, y: _y, rotation: _r, color: _c, start: _s, height: _h, backed: _b, ...shape }) => shape)]);
   if (suggested?.key !== key) suggested = { key, layouts: suggestLayouts(outlines) };
   return suggested.layouts;
 }

@@ -70,7 +70,7 @@ test('problems and notices are in Arabic too, counted the Arabic way', async ({ 
   await expect(page.getByRole('alert')).toContainText('This link is incomplete');
 });
 
-test('feet and where a name starts are explained in Arabic, with letters from right to left', async ({ page }) => {
+test('feet, starts and the backing of one name are explained in Arabic, with letters from right to left', async ({ page }) => {
   await start(page);
   await box(page).fill('أحمد');
   await settled(page);
@@ -89,6 +89,13 @@ test('feet and where a name starts are explained in Arabic, with letters from ri
   await page.getByRole('spinbutton', { name: 'يبدأ عند' }).fill('٣');
   await settled(page);
   await expect(page.getByText('جزء منه يبدأ في الهواء')).toBeVisible();
+  expect(await english(page)).toEqual([]);
+  await page.getByRole('tab', { name: 'الخلفية' }).click();
+  const behind = page.getByRole('group', { name: 'الخلفية وراء' }).getByRole('button');
+  await expect(behind).toHaveText(['أ', 'أحمد']);
+  await behind.nth(1).click();
+  await settled(page);
+  await expect(behind.nth(1)).toHaveAttribute('aria-pressed', 'false');
   expect(await english(page)).toEqual([]);
   await page.getByRole('tab', { name: 'التنزيل' }).click();
   await expect(page.getByRole('button', { name: 'تنزيل 3MF' })).toBeEnabled();

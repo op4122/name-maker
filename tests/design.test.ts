@@ -80,7 +80,7 @@ describe('design file', () => {
 });
 
 describe('links already sent', () => {
-  it.each([1, 2, 3, 4, 5])('still open, exactly as they were made: version %i', (version) => {
+  it.each([1, 2, 3, 4, 5, 6])('still open, exactly as they were made: version %i', (version) => {
     const read = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
     // Never regenerate these files. If this fails, links that people already have stopped working.
     expect(decodeLink(read(`link-v${version}.txt`).trim())).toEqual(parseDesign(read(`design-v${version}.json`)));
@@ -90,6 +90,13 @@ describe('links already sent', () => {
     const d = parseDesign(readFileSync(new URL('./fixtures/design-v4.json', import.meta.url), 'utf8'));
     expect(d.items.map((i) => i.start)).toEqual(d.items.map(() => 0));
     expect(d.product.foot.under).toEqual([]);
+  });
+
+  it('keep the backing behind every text if they are older than that choice', () => {
+    const d = parseDesign(readFileSync(new URL('./fixtures/design-v5.json', import.meta.url), 'utf8'));
+    expect(d.items.map((i) => i.backed)).toEqual([true, true]);
+    const newer = parseDesign(readFileSync(new URL('./fixtures/design-v6.json', import.meta.url), 'utf8'));
+    expect(newer.items.map((i) => i.backed)).toEqual([true, false]);
   });
 
   it('get the automatic number place if they are older than that choice', () => {

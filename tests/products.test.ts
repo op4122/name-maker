@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PRINT } from '../config/print.ts';
 import { buildDesign, type BuildResult } from '../core/build.ts';
-import { newDesign, newItem, parseDesign, serializeDesign, type Design } from '../core/design.ts';
+import { backedBy, newDesign, newItem, parseDesign, serializeDesign, type Design } from '../core/design.ts';
+import { printSummary } from '../core/export/summary.ts';
 import { applyFix } from '../core/fixes.ts';
 import { areaOf, boundsOf, intersect, transform, type Polygons } from '../core/geom/poly.ts';
 import { follow } from '../core/layout/follow.ts';
@@ -344,6 +345,123 @@ describe('where a name starts', () => {
     const moved = applyFix(d, { type: 'place', layout: 'row', placements: d.items.map((i) => ({ itemId: i.id, x: 1, y: 2, rotation: 0, height: 4 })) });
     expect(moved.items.map((i) => [i.start, i.height])).toEqual([[0, 20], [12, 10]]);
     expect(startProduct(d, 'keychain').design.items.every((i) => i.start === 0)).toBe(true);
+  });
+});
+
+describe('a backing behind some names only', () => {
+  /** A big letter with a name across it, and the backing behind the ones given. */
+  const pairOf = (backed: [boolean, boolean], start = 0, more: Partial<Design> = {}): Design => ({
+    ...newDesign(),
+    backing: { ...newDesign().backing, thickness: 3 },
+    items: [
+      { ...newItem('t1'), text: 'F', fontId: 'poppins', size: 110, height: 5, color: '#D9A441', backed: backed[0] },
+      { ...newItem('t2'), text: 'Faisal', fontId: 'poppins', size: 38, height: 7, start, y: -10, backed: backed[1] },
+    ],
+    ...more,
+  });
+  const colour = (r: BuildResult, color: string) => r.parts.find((p) => p.color === color)!.mesh.positions;
+  const spread = (p: Float32Array, axis: number): [number, number] => {
+    const on = [...p].filter((_, i) => i % 3 === axis);
+    return [Math.min(...on), Math.max(...on)];
+  };
+  const [plate, gold, blue] = [newDesign().backing.color, '#D9A441', '#1F4E5F'];
+
+  it('goes around the chosen name and leaves the other one bare', async () => {
+    const both = await build(pairOf([true, true]));
+    const letter = await build(pairOf([true, false]));
+    const name = await build(pairOf([false, true]));
+    [both, letter, name].forEach(keepsWhole);
+    const wide = (r: BuildResult): number => spread(colour(r, plate), 0)[1] - spread(colour(r, plate), 0)[0];
+    const letterWidth = spread(colour(both, gold), 0)[1] - spread(colour(both, gold), 0)[0];
+    expect(wide(letter)).toBeLessThan(letterWidth + 8);
+    expect(wide(name)).toBeCloseTo(wide(both), 0);
+    // The bare one reaches the back by itself, and its front stays where it was.
+    expect(spread(colour(letter, blue), 2)).toEqual([0, 10]);
+    expect(spread(colour(both, blue), 2)).toEqual([3, 10]);
+    expect(spread(colour(name, gold), 2)[0]).toBe(0);
+  });
+
+  it.each(['plain', 'keychain', 'stand'] as const)('keeps a %s one closed piece, wherever the bare name starts', async (kind) => {
+    for (const backed of [[true, false], [false, true]] as [boolean, boolean][]) {
+      for (const start of [0, 8]) {
+        for (const show of [false, true]) {
+          for (const style of kind === 'stand' ? (['plate', 'feet', 'flat'] as const) : (['plate'] as const)) {
+            const d = pairOf(backed, start, { outline: { ...newDesign().outline, show } });
+            keepsWhole(await build(as(d, kind, { foot: { style, depth: 50 } })));
+          }
+        }
+      }
+    }
+  });
+
+  it('joins the loose letters and dots of a bare Arabic name, also when nothing touches the backing', async () => {
+    const d: Design = {
+      ...newDesign(),
+      items: [
+        { ...newItem('t1'), text: 'أحلام', fontId: 'amiri', size: 60, backed: false },
+        { ...newItem('t2'), text: 'Ahlam', fontId: 'poppins', size: 40, y: -70, color: gold },
+      ],
+    };
+    const r = await build(d);
+    keepsWhole(r);
+    expect(r.warnings.map((w) => w.kind)).not.toContain('loose');
+  });
+
+  it('never gives a foot or a ring the colour of a letter', async () => {
+    // Without them the letters end where they should.
+    const lowest = async (d: Design): Promise<number> => spread(colour(await build(d), blue), 1)[0];
+    for (const start of [0, 8]) {
+      const d = pairOf([true, false], start);
+      const plain = await lowest(as(d, 'plain'));
+      for (const style of ['plate', 'feet'] as const) expect(await lowest(as(d, 'stand', { foot: { style, depth: 50 } })), style).toBeCloseTo(plain, 3);
+      const bare = pairOf([false, true], start);
+      const [, top] = spread(colour(await build(as(bare, 'keychain')), gold), 1);
+      expect(top).toBeCloseTo(spread(colour(await build(as(bare, 'plain')), gold), 1)[1], 3);
+    }
+  });
+
+  it('only bridges what does not already rest on the name behind it', async () => {
+    const small = (backed: boolean): Design => {
+      const d = pairOf([true, backed], 8);
+      // Wide enough for every letter of the name to lie on it.
+      return { ...d, items: [{ ...d.items[0]!, text: 'I', size: 700, y: 0 }, { ...d.items[1]!, text: 'il', size: 20, y: 0 }] };
+    };
+    const r = await build(small(false));
+    keepsWhole(r);
+    // Two letters and a dot, each on its own.
+    const front = r.outlines.find((o) => o.id === 't2')!;
+    const flat = areaOf(front.paths) * (3 + 7);
+    const { positions, indices } = r.parts.find((p) => p.color === blue)!.mesh;
+    const volume = new lib.Manifold(new lib.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })).volume();
+    // Each bar would add 12 cubic mm or more.
+    expect(Math.abs(volume - flat)).toBeLessThan(5);
+  });
+
+  it('stays behind the last name that is left', async () => {
+    const d = pairOf([true, false]);
+    const alone = { ...d, items: [d.items[1]!] };
+    expect(backedBy(alone)).toEqual(new Set(['t2']));
+    expect((await build(alone)).parts.map((p) => p.color)).toContain(plate);
+    expect(backedBy({ ...d, items: [{ ...d.items[0]!, text: '  ' }, d.items[1]!] })).toEqual(new Set(['t2']));
+    expect(backedBy({ ...d, hold: 'bridges' })).toEqual(new Set());
+  });
+
+  it('is kept when another product or layout is chosen', () => {
+    const d = pairOf([true, false]);
+    expect(startProduct(d, 'initial').design.items.map((i) => i.backed)).toEqual([true, false]);
+    const moved = applyFix(d, { type: 'place', layout: 'row', placements: d.items.map((i) => ({ itemId: i.id, x: 1, y: 2, rotation: 0, height: 4 })) });
+    expect(moved.items.map((i) => i.backed)).toEqual([true, false]);
+  });
+
+  it('rules out changing filament once by hand, because a bare name begins at the bed', async () => {
+    const same = (backed: [boolean, boolean]): Design => {
+      const d = pairOf(backed);
+      return { ...d, items: d.items.map((i) => ({ ...i, color: blue })) };
+    };
+    const both = same([true, true]);
+    expect(printSummary(both, await build(both)).changeAt).toBe(3);
+    const one = same([true, false]);
+    expect(printSummary(one, await build(one)).changeAt).toBeNull();
   });
 });
 

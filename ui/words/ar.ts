@@ -155,6 +155,8 @@ export const ar: Words = {
     backing: 'خلفية',
     bridges: 'جسور',
     none: 'بدون',
+    behind: 'الخلفية وراء',
+    behindHint: 'الضغط على اسم يزيل خلفيته أو يعيدها. الحروف المنفصلة من دون خلفية تُوصل بجسور صغيرة.',
     margin: 'عرض الحافة',
     thickness: 'السماكة',
     bridgeWidth: 'عرض الجسر',

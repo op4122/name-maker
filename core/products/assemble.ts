@@ -1,5 +1,5 @@
 import { PRINT } from '../../config/print.ts';
-import { RANGE, type Design, type FootStyle, type LetterRef, type TextItem } from '../design.ts';
+import { backedBy, RANGE, type Design, type FootStyle, type LetterRef, type TextItem } from '../design.ts';
 import { backing, bridge } from '../geom/connect.ts';
 import { areaOf, boundsOf, intersect, offset, subtract, union, type Polygons } from '../geom/poly.ts';
 import type { Layer } from '../solid/fused.ts';
@@ -28,6 +28,8 @@ export interface Tier {
   body: Polygons;
   /** The layer that carries a ring or meets a foot. */
   carrier: Layer;
+  /** True if that layer is a backing. */
+  plated: boolean;
 }
 
 /** A letter that could have a foot, and whether it has one. */
@@ -66,7 +68,12 @@ export const label = (item: TextItem): string => item.text.replace(/\s+/g, ' ').
 
 /** Letters, outline, and backing or bridges, for each distance that texts begin at. `shapes` run from low to high. */
 export function tiersOf(design: Design, shapes: Shape[]): Tier[] {
-  return [...new Set(shapes.map((s) => s.bottom))].sort((a, b) => a - b).map((bottom) => tier(design, bottom, shapes.filter((s) => s.bottom === bottom)));
+  const tiers: Tier[] = [];
+  for (const bottom of [...new Set(shapes.map((s) => s.bottom))].sort((a, b) => a - b)) {
+    const behind = tiers.flatMap((t) => t.layers).filter((l) => l.top >= bottom - 1e-6);
+    tiers.push(tier(design, bottom, shapes.filter((s) => s.bottom === bottom), union(behind.flatMap((l) => l.paths))));
+  }
+  return tiers;
 }
 
 /** Everything together, with what the product adds. */
@@ -76,32 +83,45 @@ export function assemble(design: Design, tiers: Tier[]): Assembly {
   return { ...made, layers, adrift: adriftOf(tiers), overhang: hangs(layers) };
 }
 
-function tier(design: Design, bottom: number, shapes: Shape[]): Tier {
+/** `rest` is what these texts can rest on. */
+function tier(design: Design, bottom: number, shapes: Shape[], rest: Polygons): Tier {
   const { outline } = design;
   const base = design.hold === 'backing' ? design.backing.thickness : 0;
   const lowest = shapes[0]!.item;
   const layers: Layer[] = shapes.map(({ item, paths, top }) => ({ name: label(item), color: item.color, paths, bottom, top }));
 
-  let body = union(shapes.flatMap((s) => s.paths));
+  const rimmed = (of: Shape[]): Polygons => {
+    const letters = union(of.flatMap((s) => s.paths));
+    return outline.show ? offset(letters, outline.margin) : letters;
+  };
+  let body = rimmed(shapes);
   if (outline.show) {
     // The rim stays under the letters, however low they are set.
     const height = Math.max(0.2, Math.min(outline.height, lowest.height - PRINT.limits.minStep));
-    body = offset(body, outline.margin);
     layers.unshift({ name: 'Outline', color: outline.color, paths: body, bottom, top: bottom + base + height });
   }
+  const backed = backedBy(design);
+  const chosen = shapes.filter((s) => backed.has(s.item.id));
+  let carrier: Layer;
   if (design.hold === 'backing') {
-    body = backing(body, design.backing.margin);
-    const carrier = { name: 'Backing', color: design.backing.color, paths: body, bottom, top: bottom + base };
-    return { bottom, shapes, layers: [carrier, ...layers], body, carrier };
+    // Also where no text here has a backing, so that a foot or a ring never looks like part of a letter.
+    carrier = { name: 'Backing', color: design.backing.color, paths: [], bottom, top: bottom + base };
+  } else {
+    // It continues what lies outermost: the rim if there is one, else the lowest letters.
+    carrier = outline.show ? { ...layers[0]!, paths: [] } : { name: label(lowest), color: lowest.color, paths: [], bottom, top: shapes[0]!.top };
   }
-  // It continues what lies outermost: the rim if there is one, else the lowest letters.
-  const carrier = outline.show ? { ...layers[0]!, paths: [] } : { name: label(lowest), color: lowest.color, paths: [], bottom, top: bottom + lowest.height };
-  if (design.hold === 'bridges') {
-    const bars = bridges(design, shapes, body, bottom);
+  if (chosen.length > 0) {
+    carrier.paths = backing(rimmed(chosen), design.backing.margin);
+    body = chosen.length === shapes.length ? carrier.paths : union(body, carrier.paths);
+  }
+  if (design.hold !== 'none' && chosen.length < shapes.length) {
+    const bars = bridges(design, shapes, body, bottom, rest);
     layers.push(...bars);
     body = union(body, bars.flatMap((b) => b.paths));
   }
-  return { bottom, shapes, layers: [...layers, carrier], body, carrier };
+  const plated = chosen.length > 0;
+  // Where two layers cross, the first one keeps the shared space.
+  return { bottom, shapes, layers: plated ? [carrier, ...layers] : [...layers, carrier], body, carrier, plated };
 }
 
 function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'ring' | 'foot' | 'tips' | 'feet' | 'feetDepth'> {
@@ -127,11 +147,17 @@ function finished(design: Design, tiers: Tier[]): Pick<Assembly, 'layers' | 'rin
   }
 }
 
-/** Bars between loose pieces, each in the colour of the item it holds on to most. */
-function bridges(design: Design, shapes: Shape[], paths: Polygons, bottom: number): Layer[] {
-  const top = bottom + shapes[0]!.item.height * design.bridge.heightRatio;
+/** A letter holds on to what is behind it if at least this part of it touches. */
+const RESTS = 0.25;
+
+/** Bars between loose pieces, each in the colour of the item it holds on to most. Pieces that rest on `rest` are not loose. */
+function bridges(design: Design, shapes: Shape[], paths: Polygons, bottom: number, rest: Polygons): Layer[] {
+  // Next to a backing they are at least as strong as it is.
+  const base = design.hold === 'backing' ? design.backing.thickness : 0;
+  const top = bottom + Math.max(base, shapes[0]!.item.height * design.bridge.heightRatio);
+  const held = (piece: Polygons): boolean => areaOf(intersect(piece, rest)) > RESTS * areaOf(piece);
   const barsOf = new Map<Shape, Polygons>();
-  for (const bar of bridge(paths, design.bridge.width).bridges) {
+  for (const bar of bridge(paths, design.bridge.width, held).bridges) {
     const owner =
       shapes.length === 1
         ? shapes[0]!
@@ -225,7 +251,7 @@ function stand(design: Design, tiers: Tier[], layers: Layer[], style: FootStyle,
     const floor = Math.min(letters.minY + SINK - thickness, minY);
     const placed = tiers.flatMap((t) => t.shapes.flatMap((s) => s.letters.map((l, letter) => ({ shape: s, text: l.text, item: s.item.id, letter, paths: l.paths, thicken: s.item.thicken }))));
     // Backings are not in the way: a foot goes past them to the letter itself.
-    const solid = union(tiers.flatMap((t) => t.layers.filter((l) => l !== t.carrier || design.hold !== 'backing').flatMap((l) => l.paths)));
+    const solid = union(tiers.flatMap((t) => t.layers.filter((l) => l !== t.carrier || !t.plated).flatMap((l) => l.paths)));
     const rests = restingPlaces(placed, solid);
     const is = (a: LetterRef) => (b: LetterRef): boolean => a.item === b.item && a.letter === b.letter;
     const wanted = rests.filter((r) => design.product.foot.under.some(is(r)));

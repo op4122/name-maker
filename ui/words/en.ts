@@ -153,6 +153,8 @@ export const en = {
     backing: 'Backing',
     bridges: 'Bridges',
     none: 'Nothing',
+    behind: 'Backing behind',
+    behindHint: 'Tap a name to take its backing away or put it back. Loose letters without one are joined with small bridges.',
     margin: 'Edge',
     thickness: 'Thickness',
     bridgeWidth: 'Bridge width',

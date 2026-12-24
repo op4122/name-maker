@@ -1,7 +1,7 @@
 import { fontById } from './fonts/catalog.ts';
 import { MAX_FONT_BYTES, ownFontId, type UploadedFont } from './fonts/own.ts';
 
-export const DESIGN_VERSION = 5;
+export const DESIGN_VERSION = 6;
 
 export type Align = 'start' | 'center' | 'end';
 export type TextDirection = 'auto' | 'rtl' | 'ltr';
@@ -26,6 +26,8 @@ export interface TextItem {
   /** How far in front of the back it begins, and how far it reaches from there. */
   start: number;
   height: number;
+  /** False leaves the backing out behind this text. */
+  backed: boolean;
   letterSpacing: number;
   /** Multiple of the font's own line height. */
   lineSpacing: number;
@@ -126,6 +128,7 @@ export function newItem(id: string): TextItem {
     rotation: 0,
     start: 0,
     height: 4,
+    backed: true,
     letterSpacing: 0,
     lineSpacing: 1,
     align: 'center',
@@ -157,6 +160,14 @@ export function newDesign(): Design {
   };
 }
 
+/** The texts that have a backing behind them. All of them if none is left that should have one. */
+export function backedBy(design: Design): Set<string> {
+  if (design.hold !== 'backing') return new Set();
+  const written = design.items.filter((i) => i.text.trim() !== '');
+  const chosen = written.filter((i) => i.backed);
+  return new Set((chosen.length > 0 ? chosen : written).map((i) => i.id));
+}
+
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -185,6 +196,8 @@ const UPGRADES: Record<number, (d: Json) => Json> = {
       product: { ...product, foot: { ...(isObject(product.foot) ? product.foot : {}), under: [] } },
     };
   },
+  // Version 6 can leave the backing out behind some texts.
+  5: (d) => ({ ...d, items: (d.items as unknown[]).map((i) => (isObject(i) ? { ...i, backed: true } : i)) }),
 };
 
 function num(v: unknown, fallback: number, [min, max]: readonly [number, number]): number {
@@ -237,6 +250,7 @@ function readItem(v: Json, id: string, own: UploadedFont[]): TextItem {
     rotation: num(v.rotation, d.rotation, RANGE.rotation),
     start: num(v.start, d.start, RANGE.start),
     height: num(v.height, d.height, RANGE.height),
+    backed: v.backed !== false,
     letterSpacing: num(v.letterSpacing, d.letterSpacing, RANGE.letterSpacing),
     lineSpacing: num(v.lineSpacing, d.lineSpacing, RANGE.lineSpacing),
     align: oneOf(v.align, ['start', 'center', 'end'], d.align),

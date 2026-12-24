@@ -228,3 +228,38 @@ test('small feet are deep enough from the start, also under a big letter', async
   await tab(page, 'Download');
   await expect(page.getByText('No problems found.')).toBeVisible();
 });
+
+test('the backing can go behind one of two names', async ({ page }) => {
+  await open(page);
+  await type(page, 'Ahmed');
+  await tab(page, 'Backing');
+  const behind = page.getByRole('group', { name: 'Backing behind' });
+  await expect(behind).toHaveCount(0);
+  await make(page, 'Big initial');
+  const [wide] = await size(page);
+  await tab(page, 'Backing');
+  const [letter, name] = [behind.getByRole('button', { name: 'A', exact: true }), behind.getByRole('button', { name: 'Ahmed', exact: true })];
+  await expect(behind.getByRole('button', { pressed: true })).toHaveCount(2);
+  await expect(page.getByRole('spinbutton', { name: 'Bridge width' })).toHaveCount(0);
+
+  await name.click();
+  await ready(page);
+  await expect(name).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('spinbutton', { name: 'Bridge width' })).toBeVisible();
+  // The edge around the name is gone.
+  expect((await size(page))[0]).toBeLessThan(wide! - 4);
+  await tab(page, 'Download');
+  await expect(page.getByText('No problems found.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
+
+  // Taking it from the last one passes it on, so there is always one with a backing.
+  await tab(page, 'Backing');
+  await letter.click();
+  await ready(page);
+  await expect(letter).toHaveAttribute('aria-pressed', 'false');
+  await expect(name).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await ready(page);
+  await tab(page, 'Backing');
+  await expect(behind.getByRole('button', { pressed: true })).toHaveText(['Ahmed']);
+});

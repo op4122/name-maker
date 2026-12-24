@@ -116,7 +116,7 @@ export async function buildDesign(design: Design, { store, manifold, shapes: kno
   const used = new Set<string>();
   const drawn: { item: TextItem; shape: ItemShape }[] = [];
   for (const item of design.items) {
-    const { id: _id, x: _x, y: _y, rotation: _r, start: _s, height: _h, color: _c, ...looks } = item;
+    const { id: _id, x: _x, y: _y, rotation: _r, start: _s, height: _h, color: _c, backed: _b, ...looks } = item;
     const key = JSON.stringify(looks);
     used.add(key);
     const shape = known.get(key) ?? (await shapeOf(item, store));

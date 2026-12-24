@@ -584,6 +584,14 @@ legend {
   padding: 0 8px;
   font-size: 1.15rem;
 }
+.names button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
 .letters button[aria-pressed='true'] {
   background: var(--indigo);
   border-color: var(--indigo);

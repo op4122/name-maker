@@ -1,6 +1,6 @@
 import { PRINT } from '../../config/print.ts';
 import type { BuildResult } from '../build.ts';
-import type { Design } from '../design.ts';
+import { backedBy, type Design } from '../design.ts';
 import { placeOnBed } from './bed.ts';
 
 export interface Summary {
@@ -24,8 +24,10 @@ export function printSummary(design: Design, result: BuildResult): Summary {
   // can be swapped by hand at the top of the backing.
   const { product, outline } = design;
   const tallFoot = product.kind === 'stand' && product.foot.style !== 'flat';
-  const oneSwap = design.hold === 'backing' && colors.length === 2 && !outline.show && !tallFoot && Object.values(result.levels).every((l) => l.bottom === 0);
-  const lettering = new Set(design.items.filter((i) => i.text.trim() !== '').map((i) => i.color));
+  const written = design.items.filter((i) => i.text.trim() !== '');
+  const backed = backedBy(design);
+  const oneSwap = written.every((i) => backed.has(i.id)) && colors.length === 2 && !outline.show && !tallFoot && Object.values(result.levels).every((l) => l.bottom === 0);
+  const lettering = new Set(written.map((i) => i.color));
   return {
     size: result.size,
     volumeCm3: result.volume / 1000,

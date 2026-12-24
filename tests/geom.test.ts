@@ -53,6 +53,13 @@ describe('bridges', () => {
     expect(bridge([], 2)).toEqual({ bridges: [], count: 0 });
   });
 
+  it('adds no bar between pieces that something else already holds', () => {
+    const row = [...box(0, 0, 10, 10), ...box(13, 0, 10, 10), ...box(26, 0, 10, 10), ...box(39, 0, 10, 10)];
+    const middle = (piece: Polygons): boolean => boundsOf(piece)!.minX > 10 && boundsOf(piece)!.minX < 30;
+    expect(bridge(row, 2, middle).count).toBe(2);
+    expect(bridge(row, 2, () => true).count).toBe(0);
+  });
+
   it('joins shapes that only touch at a corner', () => {
     const corner = [...box(0, 0, 5, 5), ...box(5, 5, 5, 5)];
     expect(regions(union(corner, bridge(corner, 2).bridges.flat()))).toHaveLength(1);
