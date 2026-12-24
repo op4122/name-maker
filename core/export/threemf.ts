@@ -6,7 +6,7 @@ export interface ExportObject {
   name: string;
   /** Aligned parts, one per colour. */
   parts: Part[];
-  /** Offset from the centre of the bed. */
+  /** Offset from the other objects. The whole layout is then placed on the bed. */
   x?: number;
   y?: number;
 }
@@ -20,6 +20,31 @@ function xml(text: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+/**
+ * Where the middle of the whole layout goes on the bed. Several colours can use both nozzles,
+ * so the layout moves off centre when that is what keeps it within reach of both.
+ */
+function origin(objects: ExportObject[], colors: number): { x: number; y: number } {
+  const { bed, bothNozzles } = PRINT.printer;
+  let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const { parts, x = 0, y = 0 } of objects) {
+    for (const { mesh } of parts) {
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        minX = Math.min(minX, mesh.positions[i]! + x);
+        maxX = Math.max(maxX, mesh.positions[i]! + x);
+        minY = Math.min(minY, mesh.positions[i + 1]! + y);
+        maxY = Math.max(maxY, mesh.positions[i + 1]! + y);
+      }
+    }
+  }
+  const width = maxX - minX;
+  let left = (bed.x - width) / 2;
+  if (colors > 1 && width <= bothNozzles.toX - bothNozzles.fromX) {
+    left = Math.min(Math.max(left, bothNozzles.fromX), bothNozzles.toX - width);
+  }
+  return { x: left - minX, y: (bed.y - minY - maxY) / 2 };
 }
 const n = (value: number): string => String(+value.toFixed(5));
 
@@ -48,7 +73,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
   const resources: string[] = [];
   const items: string[] = [];
   const settings: string[] = [];
-  const { bed } = PRINT.printer;
+  const start = origin(objects, colors.length);
 
   for (const object of objects) {
     const ids = object.parts.map((part) => {
@@ -63,7 +88,7 @@ export function to3mf(objects: ExportObject[], title: string): Uint8Array {
         ids.map((id) => `<component objectid="${id}"/>`).join('') +
         '</components></object>',
     );
-    items.push(`<item objectid="${objectId}" transform="1 0 0 0 1 0 0 0 1 ${n(bed.x / 2 + (object.x ?? 0))} ${n(bed.y / 2 + (object.y ?? 0))} 0"/>`);
+    items.push(`<item objectid="${objectId}" transform="1 0 0 0 1 0 0 0 1 ${n(start.x + (object.x ?? 0))} ${n(start.y + (object.y ?? 0))} 0"/>`);
     const filament = (part: Part): number => colors.indexOf(part.color) + 1;
     settings.push(
       `<object id="${objectId}"><metadata key="name" value="${xml(object.name)}"/>` +

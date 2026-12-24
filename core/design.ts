@@ -1,9 +1,11 @@
 import { fontById } from './fonts/catalog.ts';
 
-export const DESIGN_VERSION = 1;
+export const DESIGN_VERSION = 2;
 
 export type Align = 'start' | 'center' | 'end';
 export type TextDirection = 'auto' | 'rtl' | 'ltr';
+/** Where the numbers in a line go, as seen by a reader. */
+export type NumberPlace = 'auto' | 'left' | 'middle' | 'right';
 /** What joins loose dots and letters into one piece. */
 export type Hold = 'backing' | 'bridges' | 'none';
 
@@ -26,6 +28,7 @@ export interface TextItem {
   lineSpacing: number;
   align: Align;
   direction: TextDirection;
+  numbers: NumberPlace;
   /** Added to every edge, to make thin strokes printable. */
   thicken: number;
   fillGaps: boolean;
@@ -87,6 +90,7 @@ export function newItem(id: string): TextItem {
     lineSpacing: 1,
     align: 'center',
     direction: 'auto',
+    numbers: 'auto',
     thicken: 0,
     fillGaps: false,
   };
@@ -112,7 +116,10 @@ const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null 
  * Upgrades a design by exactly one version. Key N turns version N into N + 1.
  * Never edit an entry after release: old files depend on it.
  */
-const UPGRADES: Record<number, (d: Json) => Json> = {};
+const UPGRADES: Record<number, (d: Json) => Json> = {
+  // Version 2 lets the maker choose where numbers go. Before that, they were always automatic.
+  1: (d) => ({ ...d, items: (d.items as unknown[]).map((i) => (isObject(i) ? { ...i, numbers: 'auto' } : i)) }),
+};
 
 function num(v: unknown, fallback: number, [min, max]: readonly [number, number]): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
@@ -147,6 +154,7 @@ function readItem(v: Json, id: string): TextItem {
     lineSpacing: num(v.lineSpacing, d.lineSpacing, RANGE.lineSpacing),
     align: oneOf(v.align, ['start', 'center', 'end'], d.align),
     direction: oneOf(v.direction, ['auto', 'rtl', 'ltr'], d.direction),
+    numbers: oneOf(v.numbers, ['auto', 'left', 'middle', 'right'], d.numbers),
     thicken: num(v.thicken, d.thicken, RANGE.thicken),
     fillGaps: v.fillGaps === true,
   };

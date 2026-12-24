@@ -317,6 +317,18 @@ legend {
   border-color: var(--indigo);
   color: #fff;
 }
+/* Each word is its own box, so the browser cannot reorder them */
+.orders .segments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+.orders span {
+  display: flex;
+  justify-content: center;
+  gap: 0.35em;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, 34px);
@@ -383,11 +395,10 @@ legend {
   background: var(--indigo-soft);
 }
 .specimen {
-  align-self: center;
-  justify-self: center;
-  max-width: 100%;
+  display: block;
+  min-width: 0;
   overflow: hidden;
-  font-size: 25px;
+  text-align: center;
   line-height: 54px;
   white-space: nowrap;
 }

@@ -18,6 +18,7 @@ Browser-only app that turns Arabic, English or mixed text into 3D-printable mode
 - Geometry runs in `worker/`, never on the page's own thread. The worker must listen before it loads the engine, or early messages are lost.
 - A design is one versioned JSON object (`core/design.ts`). **Old versions must always open:** when the format changes, raise the version, add an upgrade step, and keep a fixture of the old version in `tests/fixtures/`.
 - Share links (`core/share.ts`) use a fixed dictionary. Never change it for the `d=` prefix, or every link already sent stops opening.
+- The maker's printer is a Bambu Lab X2D Combo: two nozzles, 256 × 256 mm bed. The second nozzle cannot reach the leftmost 20.5 mm, so the 3MF export keeps several colours clear of it when they fit. These numbers come from Bambu Studio's own X2D profile.
 - Print settings live only in `config/print.ts`. Never put a secret there: the site is public.
 - Lengths are millimetres. X is right, Y is up, Z is off the bed. Clearance is the gap on each side.
 - Imports use `.ts` extensions, so Node can run the core directly.

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FONTS, fontPath, type FontEntry, type FontStyle } from '../../core/fonts/catalog.ts';
 import { covers } from '../../core/fonts/coverage.ts';
+import type { TextItem } from '../../core/design.ts';
+import { isRtl } from '../../core/text/bidi.ts';
+import { arrange } from '../../core/text/order.ts';
 
 const STYLES: { value: FontStyle; label: string }[] = [
   { value: 'naskh', label: 'Naskh' },
@@ -19,33 +22,52 @@ const faces = FONTS.map((f) => {
   return `@font-face{font-family:"${family(f)}";src:url("${url}");font-display:swap}`;
 }).join('');
 
+const LARGEST = 25;
+const SMALLEST = 10;
+
 /** Loads its font only when it scrolls into view, so opening the page stays quick. */
-function Specimen({ font, text }: { font: FontEntry; text: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
+function Specimen({ font, text, dir }: { font: FontEntry; text: string; dir: 'rtl' | 'ltr' }) {
+  const box = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);
+  const [size, setSize] = useState(LARGEST);
   useEffect(() => {
-    if (seen || !ref.current) return;
+    if (seen || !box.current) return;
     const watcher = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: '150px' });
-    watcher.observe(ref.current);
+    watcher.observe(box.current);
     return () => watcher.disconnect();
   }, [seen]);
+
+  // Shrinks long text until all of it shows. Widths are only right once the font has loaded.
+  useEffect(() => {
+    if (!seen) return;
+    let current = true;
+    const fit = (): void => {
+      const words = box.current?.firstElementChild;
+      if (!current || !box.current || !(words instanceof HTMLElement)) return;
+      const natural = (words.offsetWidth / parseFloat(getComputedStyle(words).fontSize)) * LARGEST;
+      setSize(Math.max(SMALLEST, Math.min(LARGEST, (LARGEST * box.current.clientWidth) / Math.max(1, natural))));
+    };
+    document.fonts.load(`${LARGEST}px "${family(font)}"`, text).then(fit, fit);
+    return () => {
+      current = false;
+    };
+  }, [seen, text, font]);
+
   const variations = Object.entries(font.variations ?? {}).map(([tag, v]) => `"${tag}" ${v}`).join(', ');
   return (
-    <span
-      ref={ref}
-      className="specimen"
-      dir="auto"
-      style={seen ? { fontFamily: `"${family(font)}"`, fontVariationSettings: variations || 'normal' } : { opacity: 0 }}
-    >
-      {text}
+    <span ref={box} className="specimen" dir={dir}>
+      <span style={seen ? { fontFamily: `"${family(font)}"`, fontVariationSettings: variations || 'normal', fontSize: size } : { opacity: 0 }}>{text}</span>
     </span>
   );
 }
 
-export function FontPicker({ text, value, onChange }: { text: string; value: string; onChange: (id: string) => void }) {
+export function FontPicker({ item, onChange }: { item: TextItem; onChange: (id: string) => void }) {
+  const { text, fontId } = item;
   const [style, setStyle] = useState<FontStyle | null>(null);
   const arabic = ARABIC.test(text) || text.trim() === '';
-  const shown = text.trim().split('\n')[0]!.slice(0, 24) || 'منصور';
+  const line = text.trim().split('\n')[0]!.slice(0, 24) || 'منصور';
+  const dir = isRtl(line, item.direction) ? 'rtl' : 'ltr';
+  const shown = arrange(line, item.direction, item.numbers);
   const fonts = useMemo(() => {
     const list = FONTS.filter((f) => !style || f.style === style);
     const first = arabic ? 'arabic' : 'latin';
@@ -65,9 +87,9 @@ export function FontPicker({ text, value, onChange }: { text: string; value: str
       <div className="font-list" role="radiogroup" aria-label="Font">
         {fonts.map((f) => (
           <label key={f.id} className="font">
-            <input type="radio" name="font" checked={f.id === value} onChange={() => onChange(f.id)} aria-label={f.name} />
+            <input type="radio" name="font" checked={f.id === fontId} onChange={() => onChange(f.id)} aria-label={f.name} />
             <span className="tile">
-              <Specimen font={f} text={shown} />
+              <Specimen font={f} text={shown} dir={dir} />
               <span className="font-name">
                 {f.name}
                 {letters.some((c) => !covers(f.id, c)) && <em>some letters missing</em>}

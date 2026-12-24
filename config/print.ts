@@ -4,8 +4,11 @@
  */
 export const PRINT = {
   printer: {
-    /** Usable bed. An A1 mini is 180 x 180 x 180. */
+    name: 'Bambu Lab X2D',
+    /** Usable bed, from the X2D profile in Bambu Studio. The main nozzle alone reaches 261 high. */
     bed: { x: 256, y: 256, z: 256 },
+    /** The part of the width that both nozzles reach. The second one stops short of the left edge. */
+    bothNozzles: { fromX: 20.5, toX: 256 },
     nozzle: 0.4,
     layerHeight: 0.2,
   },

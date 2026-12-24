@@ -4,9 +4,29 @@ import { applyFix } from '../../core/fixes.ts';
 import { fontById } from '../../core/fonts/catalog.ts';
 import type { Preview } from '../../worker/protocol.ts';
 import { Choice, ColorField, NumberField, Section } from './fields.tsx';
+import { wordOrders } from '../../core/text/order.ts';
 import { FontPicker } from './FontPicker.tsx';
 import type { State } from './useMaker.ts';
 import { fixText, warningText } from './words.ts';
+
+/** Shows the text in each order it can have. Hidden when there is only one. */
+function OrderPicker({ item, onChange }: { item: TextItem; onChange: (change: Partial<TextItem>) => void }) {
+  const orders = wordOrders(item.text, item.direction, item.numbers);
+  if (!orders) return null;
+  return (
+    <fieldset className="field choice orders">
+      <legend>Word order</legend>
+      <div className="segments">
+        {orders.options.map(({ direction, numbers, words }, i) => (
+          <label key={words.join(' ')}>
+            <input type="radio" name="order" aria-label={words.join(', ')} checked={i === orders.used} onChange={() => onChange({ direction, numbers })} />
+            <span dir="ltr">{words.map((w, k) => <bdi key={k}>{w}</bdi>)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function TextPanel({ item, items, onSelect, onChange }: {
   item: TextItem;
@@ -21,12 +41,13 @@ export function TextPanel({ item, items, onSelect, onChange }: {
           <Choice label="Editing" value={item.id} options={items.map((i) => ({ value: i.id, label: i.text.trim().slice(0, 16) || 'Empty' }))} onChange={onSelect} />
         )}
         <textarea aria-label="Text" dir="auto" rows={2} maxLength={MAX_TEXT} value={item.text} onChange={(e) => onChange({ text: e.target.value })} />
+        <OrderPicker item={item} onChange={onChange} />
         <NumberField label="Font size" value={item.size} min={RANGE.size[0]} max={200} step={1} onChange={(size) => onChange({ size })} />
         <NumberField label="Height" value={item.height} min={RANGE.height[0]} max={30} step={0.2} onChange={(height) => onChange({ height })} />
         <ColorField label="Letter colour" value={item.color} onChange={(color) => onChange({ color })} />
       </Section>
       <Section title="Font">
-        <FontPicker text={item.text} value={item.fontId} onChange={(fontId) => onChange({ fontId, fallbackFontId: null })} />
+        <FontPicker item={item} onChange={(fontId) => onChange({ fontId, fallbackFontId: null })} />
       </Section>
       <details className="section">
         <summary>Spacing and direction</summary>
@@ -105,7 +126,7 @@ export function HoldPanel({ design, onChange }: { design: Design; onChange: (cha
 
 export function SummaryPanel({ preview }: { preview: Preview | null }) {
   if (!preview || preview.parts.length === 0) return null;
-  const { volumeCm3, colors, changeAt, settings } = preview.summary;
+  const { volumeCm3, colors, changeAt, checkNozzles, settings } = preview.summary;
   return (
     <Section title="Print summary">
       <dl className="summary">
@@ -120,8 +141,13 @@ export function SummaryPanel({ preview }: { preview: Preview | null }) {
         <dt>Supports</dt>
         <dd>None needed</dd>
       </dl>
+      {checkNozzles && (
+        <p className="hint">
+          Too wide for both nozzles: the second one cannot reach the left {PRINT.printer.bothNozzles.fromX} mm of the bed. Check which nozzle prints each colour in Bambu Studio.
+        </p>
+      )}
       {changeAt !== null && <p className="hint">One filament change at {changeAt} mm gives both colours.</p>}
-      <p className="hint">Suggested starting points for a {PRINT.printer.bed.x} mm bed. Test them on your printer.</p>
+      <p className="hint">Suggested starting points for the {PRINT.printer.name}. Test them on your printer.</p>
     </Section>
   );
 }

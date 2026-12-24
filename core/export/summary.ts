@@ -8,11 +8,14 @@ export interface Summary {
   colors: { color: string; name: string }[];
   /** Height in mm for one filament change that gives every colour. Null if one is not enough. */
   changeAt: number | null;
+  /** True if several colours are wider than the area that both nozzles reach. */
+  checkNozzles: boolean;
   /** Starting points from the config, not proven on a real print. */
   settings: { layerHeight: number; nozzle: number; walls: number; infill: number; supports: boolean };
 }
 
 export function printSummary(design: Design, result: BuildResult): Summary {
+  const { bothNozzles } = PRINT.printer;
   const colors = result.parts.map(({ color, name }) => ({ color, name }));
   // With a backing, everything above it is lettering. If that is one colour, two filaments
   // can be swapped by hand at the top of the backing.
@@ -23,6 +26,7 @@ export function printSummary(design: Design, result: BuildResult): Summary {
     volumeCm3: result.volume / 1000,
     colors,
     changeAt: oneSwap && lettering.size === 1 ? design.backing.thickness : null,
+    checkNozzles: colors.length > 1 && result.size.x > bothNozzles.toX - bothNozzles.fromX,
     settings: {
       layerHeight: PRINT.printer.layerHeight,
       nozzle: PRINT.printer.nozzle,

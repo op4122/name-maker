@@ -41,7 +41,7 @@ function check(bytes: Uint8Array) {
     colorGroups: all(model.GetColorGroups(), 'GetCurrentColorGroup'),
   };
 }
-const attr = (xml: string, name: string) => [...xml.matchAll(new RegExp(`${name}="([^"]*)"`, 'g'))].map((m) => m[1]);
+const attr = (xml: string, name: string) => [...xml.matchAll(new RegExp(` ${name}="([^"]*)"`, 'g'))].map((m) => m[1]);
 
 describe('3MF', () => {
   it.each(allSamples())('%s is valid: one object, one closed part per colour', async (name, design) => {
@@ -85,6 +85,29 @@ describe('3MF', () => {
     expect(check(bytes).components[0].GetName()).toBe('A&B <"منصور"> ');
   });
 
+  it('keeps several colours within reach of both nozzles, wherever the design sits', async () => {
+    const place = async (d: Design) => {
+      const r = await build(d);
+      const model = strFromU8(unzipSync(export3mf(r))['3D/3dmodel.model']!);
+      const t = attr(model, 'transform')[0]!.split(' ').map(Number);
+      const xs = attr(model, 'x').map((x) => Number(x) + t[9]!);
+      const ys = attr(model, 'y').map((y) => Number(y) + t[10]!);
+      return { left: Math.min(...xs), right: Math.max(...xs), front: Math.min(...ys), back: Math.max(...ys) };
+    };
+    const wide = single('منصور', 'cairo', 76);
+    const two = await place(wide);
+    expect(two.right - two.left).toBeGreaterThan(215);
+    expect(two.left).toBeGreaterThanOrEqual(20.5 - 1e-3);
+    expect(two.right).toBeLessThanOrEqual(256 + 1e-3);
+    // One colour needs only one nozzle, so it stays in the middle.
+    const one = await place({ ...wide, hold: 'bridges' });
+    expect(one.left).toBeCloseTo(256 - one.right, 2);
+    const moved = single('منصور');
+    const away = await place({ ...moved, items: [{ ...moved.items[0]!, x: 400, y: -300 }] });
+    expect(away.left).toBeCloseTo(256 - away.right, 2);
+    expect(away.front).toBeCloseTo(256 - away.back, 2);
+  });
+
   it('places the model inside the bed', async () => {
     const r = await build(pair());
     const model = strFromU8(unzipSync(export3mf(r))['3D/3dmodel.model']!);
@@ -123,6 +146,14 @@ describe('print summary', () => {
     expect(s.volumeCm3).toBeCloseTo(r.volume / 1000, 6);
     expect(s.colors).toEqual(r.parts.map((p) => ({ color: p.color, name: p.name })));
     expect(s.settings).toMatchObject({ layerHeight: 0.2, nozzle: 0.4, supports: false });
+  });
+
+  it('says when a design is too wide for both nozzles', async () => {
+    const wide = single('منصور', 'cairo', 82);
+    expect(printSummary(wide, await build(wide)).checkNozzles).toBe(true);
+    const bridged: Design = { ...wide, hold: 'bridges' };
+    expect(printSummary(bridged, await build(bridged)).checkNozzles).toBe(false);
+    expect(printSummary(pair(), await build(pair())).checkNozzles).toBe(false);
   });
 
   it('says when a single filament change is enough', async () => {

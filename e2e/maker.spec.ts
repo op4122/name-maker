@@ -78,7 +78,7 @@ test('downloads a colour 3MF, an STL, a picture and the design', async ({ page }
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2000, 1500]);
 
   const design = JSON.parse((await bytes(await download(page, 'Design file'))).toString());
-  expect(design).toMatchObject({ app: 'name-maker', version: 1, items: [{ text: 'منصور' }] });
+  expect(design).toMatchObject({ app: 'name-maker', version: 2, items: [{ text: 'منصور' }] });
 });
 
 test('a saved design file reopens the same', async ({ page }, info) => {
@@ -160,4 +160,31 @@ test('the 3D engine can be tried again after a failed start', async ({ page }) =
   await page.getByRole('button', { name: 'Try again' }).click();
   await ready(page);
   await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
+});
+
+test('every word order can be picked, and is remembered', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('group', { name: 'Word order' })).toBeHidden();
+  await type(page, 'Ahmed أحمد 2027');
+  const orders = page.getByRole('group', { name: 'Word order' }).getByRole('radio');
+  await expect(orders).toHaveCount(6);
+  await expect(orders.first()).toBeChecked();
+  await page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' }).check({ force: true });
+  await ready(page);
+  await expect(page.getByRole('button', { name: 'Download 3MF' })).toBeEnabled();
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' })).toBeChecked();
+});
+
+test('font previews show the whole text, in the chosen order', async ({ page }) => {
+  await open(page);
+  await type(page, 'Ahmed أحمد 2027');
+  await page.getByRole('radio', { name: 'Ahmed, أحمد, 2027' }).check({ force: true });
+  await ready(page);
+  const cut = () =>
+    page.locator('.specimen').evaluateAll((all) =>
+      all.slice(0, 8).filter((s) => (s.firstElementChild as HTMLElement).offsetWidth > s.clientWidth + 1).length,
+    );
+  await expect.poll(cut).toBe(0);
 });

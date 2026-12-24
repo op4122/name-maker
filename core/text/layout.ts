@@ -4,6 +4,7 @@ import type { FontStore, LoadedFont } from '../fonts/store.ts';
 import { boundsOf, clean, transform, type Polygons } from '../geom/poly.ts';
 import { isRtl, visualRuns, type Run } from './bidi.ts';
 import { isMark, joinsNext } from './joining.ts';
+import { arrange } from './order.ts';
 import { glyphOutline } from './outline.ts';
 
 export interface PlacedGlyph {
@@ -72,7 +73,11 @@ const NO_LIGATURES = ['liga', 'clig'].map((tag) => new hb.Feature(tag, 0));
 export async function layoutItem(item: TextItem, store: FontStore): Promise<ItemLayout> {
   const main = await store.get(item.fontId);
   const fallback = item.fallbackFontId ? await store.get(item.fallbackFontId) : null;
-  const lines = item.text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim());
+  const lines = item.text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .map((l) => ({ text: arrange(l, item.direction, item.numbers), direction: isRtl(l, item.direction) ? ('rtl' as const) : ('ltr' as const) }));
   const rtlItem = isRtl(item.text, item.direction);
   const lineStep = (main.lineHeight / main.unitsPerEm) * item.size * item.lineSpacing;
 
@@ -80,13 +85,13 @@ export async function layoutItem(item: TextItem, store: FontStore): Promise<Item
   const missing = new Set<string>();
   const outlines = new Map<string, Polygons>();
 
-  lines.forEach((line, lineIndex) => {
+  lines.forEach(({ text: line, direction }, lineIndex) => {
     const y = -lineIndex * lineStep;
     let pen = 0;
     const inLine: PlacedGlyph[] = [];
     const undrawn = new Set<number>();
 
-    for (const run of visualRuns(line, item.direction)) {
+    for (const run of visualRuns(line, direction)) {
       for (const piece of chooseFonts(run, main, fallback)) {
         const { font } = piece;
         const scale = item.size / font.unitsPerEm;

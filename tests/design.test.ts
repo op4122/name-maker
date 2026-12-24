@@ -70,9 +70,14 @@ describe('design file', () => {
 });
 
 describe('links already sent', () => {
-  it('still open, exactly as they were made', () => {
+  it.each([1, 2])('still open, exactly as they were made: version %i', (version) => {
     const read = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-    // Never regenerate link-v1.txt. If this fails, links that people already have stopped working.
-    expect(decodeLink(read('link-v1.txt').trim())).toEqual(parseDesign(read('design-v1.json')));
+    // Never regenerate these files. If this fails, links that people already have stopped working.
+    expect(decodeLink(read(`link-v${version}.txt`).trim())).toEqual(parseDesign(read(`design-v${version}.json`)));
+  });
+
+  it('get the automatic number place if they are older than that choice', () => {
+    const old = readFileSync(new URL('./fixtures/design-v1.json', import.meta.url), 'utf8');
+    expect(parseDesign(old).items.map((i) => i.numbers)).toEqual(['auto', 'auto']);
   });
 });
