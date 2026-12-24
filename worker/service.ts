@@ -24,7 +24,8 @@ const store = new FontStore(async (path) => {
 let last: { key: string; result: BuildResult } | null = null;
 
 async function build(design: Design): Promise<BuildResult> {
-  const key = JSON.stringify(design);
+  // An uploaded font can be megabytes long, and its id already says which one it is.
+  const key = JSON.stringify({ ...design, fonts: design.fonts.map((f) => f.id) });
   if (last?.key !== key) {
     const manifold = await loadManifold(manifoldWasm).catch(() => {
       throw new NetworkError('manifold.wasm');

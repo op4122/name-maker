@@ -1,5 +1,7 @@
 import * as hb from 'harfbuzzjs';
+import { fromBase64 } from '../base64.ts';
 import { fontById, fontPath } from './catalog.ts';
+import type { UploadedFont } from './own.ts';
 
 export interface LoadedFont {
   id: string;
@@ -29,6 +31,11 @@ export class FontStore {
       this.fonts.set(id, font);
     }
     return font;
+  }
+
+  /** Makes an uploaded font available under its own id. */
+  add({ id, data }: UploadedFont): void {
+    if (!this.fonts.has(id)) this.fonts.set(id, Promise.resolve(openFont(id, fromBase64(data))));
   }
 
   private async open(id: string): Promise<LoadedFont> {

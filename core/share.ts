@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
-import { DesignError, parseDesign, type Design } from './design.ts';
+import { fromBase64, toBase64 } from './base64.ts';
+import { DesignError, keepUsedFonts, parseDesign, type Design } from './design.ts';
 
 /**
  * Text that most designs contain. Priming the compressor with it halves the link.
@@ -19,19 +20,17 @@ function checksum(bytes: Uint8Array): Uint8Array {
   return new Uint8Array([h >>> 24, h >>> 16, h >>> 8, h]);
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-function fromBase64Url(text: string): Uint8Array {
-  const s = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
-  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+const toBase64Url = (bytes: Uint8Array): string => toBase64(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const fromBase64Url = (text: string): Uint8Array => fromBase64(text.replaceAll('-', '+').replaceAll('_', '/'));
+
+/** Why a design cannot be shared as a link, or null if it can. */
+export function linkProblem(design: Design): 'own-font' | null {
+  return keepUsedFonts(design).fonts.length > 0 ? 'own-font' : null;
 }
 
 /** The part of a link after "#". Links with this prefix must always open. */
 export function encodeLink(design: Design): string {
-  const packed = deflateSync(strToU8(JSON.stringify(design)), { level: 9, dictionary: DICTIONARY });
+  const packed = deflateSync(strToU8(JSON.stringify({ ...design, fonts: [] })), { level: 9, dictionary: DICTIONARY });
   const out = new Uint8Array(4 + packed.length);
   out.set(checksum(packed));
   out.set(packed, 4);

@@ -1,6 +1,7 @@
 import { fontById } from './fonts/catalog.ts';
+import { ownFontId, type UploadedFont } from './fonts/own.ts';
 
-export const DESIGN_VERSION = 2;
+export const DESIGN_VERSION = 3;
 
 export type Align = 'start' | 'center' | 'end';
 export type TextDirection = 'auto' | 'rtl' | 'ltr';
@@ -39,6 +40,8 @@ export interface Design {
   version: typeof DESIGN_VERSION;
   name: string;
   mode: 'fused';
+  /** Uploaded fonts that the items use. */
+  fonts: UploadedFont[];
   items: TextItem[];
   hold: Hold;
   backing: { margin: number; thickness: number; color: string };
@@ -102,6 +105,7 @@ export function newDesign(): Design {
     version: DESIGN_VERSION,
     name: '',
     mode: 'fused',
+    fonts: [],
     items: [],
     hold: 'backing',
     backing: { margin: 3, thickness: 2.4, color: '#F4EFE6' },
@@ -119,6 +123,8 @@ const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null 
 const UPGRADES: Record<number, (d: Json) => Json> = {
   // Version 2 lets the maker choose where numbers go. Before that, they were always automatic.
   1: (d) => ({ ...d, items: (d.items as unknown[]).map((i) => (isObject(i) ? { ...i, numbers: 'auto' } : i)) }),
+  // Version 3 can carry uploaded fonts.
+  2: (d) => ({ ...d, fonts: [] }),
 };
 
 function num(v: unknown, fallback: number, [min, max]: readonly [number, number]): number {
@@ -133,17 +139,32 @@ function color(v: unknown, fallback: string): string {
 function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.slice(0, max) : '';
 }
-function knownFont(v: unknown): string | null {
-  return typeof v === 'string' && fontById(v) ? v : null;
+function knownFont(v: unknown, own: UploadedFont[]): string | null {
+  return typeof v === 'string' && (fontById(v) || own.some((f) => f.id === v)) ? v : null;
 }
 
-function readItem(v: Json, id: string): TextItem {
+/** A font whose data does not match its id was damaged or changed on the way. */
+function readFonts(v: unknown): UploadedFont[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter(isObject)
+    .slice(0, MAX_ITEMS)
+    .flatMap(({ id, name, data }) => (typeof data === 'string' && id === ownFontId(data) ? [{ id, name: str(name, 60) || 'My font', data }] : []));
+}
+
+/** Leaves out uploaded fonts that no item uses. Returns the same design if there are none. */
+export function keepUsedFonts(design: Design): Design {
+  const used = design.fonts.filter((f) => design.items.some((i) => i.fontId === f.id || i.fallbackFontId === f.id));
+  return used.length === design.fonts.length ? design : { ...design, fonts: used };
+}
+
+function readItem(v: Json, id: string, own: UploadedFont[]): TextItem {
   const d = newItem(id);
   return {
     id,
     text: str(v.text, MAX_TEXT).replace(/\r\n?/g, '\n'),
-    fontId: knownFont(v.fontId) ?? d.fontId,
-    fallbackFontId: knownFont(v.fallbackFontId),
+    fontId: knownFont(v.fontId, own) ?? d.fontId,
+    fallbackFontId: knownFont(v.fallbackFontId, own),
     size: num(v.size, d.size, RANGE.size),
     color: color(v.color, d.color),
     x: num(v.x, d.x, RANGE.position),
@@ -174,6 +195,7 @@ export function readDesign(value: unknown): Design {
     v = { ...UPGRADES[from]!(v), version: from + 1 };
   }
 
+  const own = readFonts(v.fonts);
   const used = new Set<string>();
   const items = (v.items as unknown[])
     .filter(isObject)
@@ -182,17 +204,18 @@ export function readDesign(value: unknown): Design {
       let id = str(raw.id, 40);
       while (id === '' || used.has(id)) id = nextId(used);
       used.add(id);
-      return readItem(raw, id);
+      return readItem(raw, id, own);
     });
 
   const d = newDesign();
   const backing = isObject(v.backing) ? v.backing : {};
   const bridge = isObject(v.bridge) ? v.bridge : {};
-  return {
+  return keepUsedFonts({
     app: 'name-maker',
     version: DESIGN_VERSION,
     name: str(v.name, 120),
     mode: 'fused',
+    fonts: own,
     items,
     hold: oneOf(v.hold, ['backing', 'bridges', 'none'], d.hold),
     backing: {
@@ -204,7 +227,7 @@ export function readDesign(value: unknown): Design {
       width: num(bridge.width, d.bridge.width, RANGE.bridgeWidth),
       heightRatio: num(bridge.heightRatio, d.bridge.heightRatio, RANGE.bridgeHeightRatio),
     },
-  };
+  });
 }
 
 export function nextId(used: ReadonlySet<string>): string {

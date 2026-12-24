@@ -78,7 +78,7 @@ test('downloads a colour 3MF, an STL, a picture and the design', async ({ page }
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2000, 1500]);
 
   const design = JSON.parse((await bytes(await download(page, 'Design file'))).toString());
-  expect(design).toMatchObject({ app: 'name-maker', version: 2, items: [{ text: 'منصور' }] });
+  expect(design).toMatchObject({ app: 'name-maker', version: 3, items: [{ text: 'منصور' }] });
 });
 
 test('a saved design file reopens the same', async ({ page }, info) => {

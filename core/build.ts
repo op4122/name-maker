@@ -70,6 +70,7 @@ const label = (item: TextItem): string => item.text.replace(/\s+/g, ' ').trim().
 
 /** Turns a design into solids, and lists everything that could go wrong in the print. */
 export async function buildDesign(design: Design, { store, manifold }: BuildContext): Promise<BuildResult> {
+  design.fonts.forEach((f) => store.add(f));
   const { minStroke, minGap, minStep } = PRINT.limits;
   const warnings: Warning[] = [];
   const warn = (w: Pick<Warning, 'kind'> & Partial<Warning>): void => {
